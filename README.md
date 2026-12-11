@@ -29,7 +29,7 @@ The phone side needs a small program to capture and encode the screen from insid
 Players that queue frames show old pictures when the phone or the USB link stalls, so the delay keeps growing.
 Monolith never queues.
 
-- Every packet is timed against the phone's own capture clock. If arrival falls more than 120 ms behind, or the
+- Every packet is timed against the phone's own capture clock. If arrival stays more than 250 ms behind for over half a second (at most once every 3 s), or the
   viewer backs up, Monolith drops the stale pictures, asks the phone for a fresh keyframe and resumes live.
 - The viewer decodes with `optimizeForLatency` and draws only the newest decoded frame.
 - Audio is Opus, decoded in the viewer into a small buffer that trims itself: it waits for 50 ms, and if it ever
@@ -69,3 +69,23 @@ Install Python 3 and scrcpy 5.0.1 (`winget install --exact Genymobile.scrcpy`), 
 
 Tests: `python -m unittest test_monolith`. Every push to `main` builds `Monolith-win64.zip` on GitHub Actions
 and publishes it as the latest release.
+
+
+## Games: mouse and gamepad
+
+- **Game mouse** (mouse button in the bottom bar): the cursor is captured and the phone sees a real Android mouse
+  (raw relative motion, buttons, wheel), which launchers like Zalith/Pojav need. Esc releases the cursor; click to take it back.
+  WASD and the rest of the keyboard work as before. In Desktop mode Android may attach a virtual mouse to the phone's own
+  screen rather than the Desktop display; if the cursor doesn't reach the game there, use Mirror mode.
+- **Gamepad**: plug in a PS5/Xbox pad and a gamepad button appears in the bar. It shows up on the phone as an Xbox 360-style pad.
+
+## HDMI capture card (no streaming at all)
+
+Panel → Desktop → *HDMI capture card*. Phone USB-C → HDMI adapter → a USB capture card in the PC: the picture is displayed
+untouched at the card's own frame rate, with nothing encoded on the phone. It needs a phone that outputs video over USB-C
+and a capture card. This window is view-only; use the phone's own mouse/keyboard, or Wi-Fi adb for the other features.
+
+## Frame generation
+
+Lossless Scaling's frame generation (LSFG) is a paid product whose DLL can't be redistributed and can't hook a browser
+canvas. If you own Lossless Scaling, run it on the Monolith window. It works best from a steady 60 fps source.

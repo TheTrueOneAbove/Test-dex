@@ -243,8 +243,14 @@ class StreamProtocol(unittest.TestCase):
             self.phone.packet(b"ok", pts())
             time.sleep(0.005)
         self.wait(lambda: len(self.frames()) == 11, "healthy frames")
-        for _ in range(5):                                                    # the phone stalled: pictures arrive 400 ms late
+        for _ in range(3):                                                    # a short stall is ignored...
+            self.phone.packet(b"blip", pts() - 400_000)
+        time.sleep(0.1)
+        self.assertNotIn(stream.reset_video(), bytes(self.phone.control))
+        self.phone.packet(b"ok", pts())
+        for _ in range(9):                                                    # ...a stall that persists is not
             self.phone.packet(b"late", pts() - 400_000)
+            time.sleep(0.1)
         self.wait(lambda: stream.reset_video() in bytes(self.phone.control), "RESET_VIDEO requested")
         shown = len(self.frames())
         self.phone.packet(b"stale", pts())                                    # still waiting for a keyframe: dropped

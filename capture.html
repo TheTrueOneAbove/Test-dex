@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Monolith · Capture card</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #000; color: #f5f5f7; font: 14px system-ui, "Segoe UI", sans-serif; overflow: hidden; }
+  video { width: 100vw; height: 100vh; object-fit: contain; background: #000; display: block; }
+  #bar { position: fixed; top: .75rem; left: 50%; transform: translateX(-50%); display: flex; gap: .5rem; align-items: center;
+         padding: .45rem .6rem; border-radius: .9rem; background: rgba(28,28,30,.72); backdrop-filter: blur(20px) saturate(1.6);
+         transition: opacity .25s ease; }
+  #bar.hide { opacity: 0; pointer-events: none; }
+  select, button { font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 0; border-radius: .5rem; padding: .4rem .7rem; }
+  button { cursor: pointer; } button:active { transform: scale(.96); }
+  #msg { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 2rem; color: #aeaeb2; pointer-events: none; }
+  #hud { position: fixed; left: .75rem; bottom: .6rem; font: .75rem ui-monospace, Consolas, monospace; color: #d1d1d6; }
+  @media (prefers-reduced-motion: reduce) { #bar { transition: none; } }
+  @media (prefers-reduced-transparency: reduce) { #bar { background: #1c1c1e; backdrop-filter: none; } }
+</style></head>
+<body>
+<video id="v" autoplay playsinline></video>
+<div id="msg"><div><h2 id="t">Looking for a capture card…</h2><p id="d"></p></div></div>
+<div id="bar"><select id="dev" aria-label="Capture device"></select><button id="full">Full screen</button></div>
+<div id="hud"></div>
+<script>
+const $ = (id) => document.getElementById(id), v = $("v");
+let stream, hideTimer;
+const say = (t, d = "") => { $("t").textContent = t; $("d").textContent = d; $("msg").hidden = !t; };
+
+async function open(deviceId) {
+  stream?.getTracks().forEach((t) => t.stop());
+  // ask for the best the card offers: 1080p60 first; the browser falls back to what the card can do
+  const video = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 }, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) };
+  try { stream = await navigator.mediaDevices.getUserMedia({ video, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch { stream = await navigator.mediaDevices.getUserMedia({ video }); }   // a card with no audio input still works
+  v.srcObject = stream; say("");
+  const s = stream.getVideoTracks()[0].getSettings();
+  $("hud").textContent = `${s.width}×${s.height} @ ${Math.round(s.frameRate || 0)} fps`;
+}
+async function list() {
+  const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+  $("dev").replaceChildren(...cams.map((d, i) => Object.assign(document.createElement("option"), { value: d.deviceId, textContent: d.label || `Device ${i + 1}` })));
+  return cams;
+}
+(async () => {
+  try {
+    await (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks().forEach((t) => t.stop());   // grants permission so labels show
+    const cams = await list();
+    if (!cams.length) return say("No capture card found", "Plug the card in, then reopen this window.");
+    await open(cams[0].deviceId);
+  } catch (e) { say("Can't open the capture card", e.name === "NotAllowedError" ? "Allow camera access for this window." : String(e.message || e)); }
+})();
+$("dev").onchange = (e) => open(e.target.value).catch((x) => say("Can't open that device", String(x.message || x)));
+navigator.mediaDevices?.addEventListener("devicechange", list);
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+addEventListener("pointermove", () => { $("bar").classList.remove("hide"); clearTimeout(hideTimer); hideTimer = setTimeout(() => $("bar").classList.add("hide"), 2500); });
+</script></body></html>

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Monolith</title>
+<style>
+  :root { --ink: #f5f5f7; --muted: #8e8e93; --line: #2a2a2a; --bad: #ff453a; --accent: #0a84ff;
+          font: 0.9375rem/1.5 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: #000; color: var(--ink); overflow: hidden; }
+  button { font: inherit; color: inherit; }
+  #screen { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; outline: 0;
+            touch-action: none; user-select: none; cursor: default; }
+  .overlay { position: fixed; inset: 0; display: grid; place-content: center; gap: .75rem; text-align: center;
+             padding: 2rem; pointer-events: none; }
+  .overlay[hidden] { display: none; }
+  .overlay h1 { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; }
+  .overlay p { margin: 0; color: var(--muted); max-width: 32rem; white-space: pre-wrap; }
+  .overlay.err h1 { color: var(--bad); }
+  .overlay button { pointer-events: auto; justify-self: center; padding: .55rem 1.2rem; border: 0; border-radius: .55rem;
+                    background: var(--accent); font-weight: 600; cursor: pointer; }
+  .spin { width: 1.4rem; height: 1.4rem; margin: 0 auto; border: 2px solid var(--line); border-top-color: var(--ink);
+          border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* floating bar: a translucent layer over the picture, hidden while you use the phone */
+  #bar { position: fixed; left: 50%; bottom: 1rem; transform: translate(-50%, 0); display: flex; gap: .15rem; padding: .3rem;
+         border-radius: .9rem; background: rgba(20,20,20,.72); border: 1px solid rgba(255,255,255,.1);
+         backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+         transition: opacity .2s ease, transform .2s ease; }
+  #bar.hide { opacity: 0; transform: translate(-50%, .75rem); pointer-events: none; }
+  #bar button { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border: 0; border-radius: .6rem;
+                background: none; color: #d1d1d6; cursor: pointer; transition: background-color .12s ease, transform .1s ease-out; }
+  #bar button:hover { background: rgba(255,255,255,.1); color: #fff; }
+  #bar button:active { transform: scale(.92); }
+  #bar button[aria-pressed="true"] { color: var(--accent); }
+  #bar svg { width: 1.15rem; height: 1.15rem; }
+  #bar .sep { width: 1px; margin: .4rem .2rem; background: rgba(255,255,255,.12); }
+  #hud { position: fixed; top: .6rem; left: .6rem; padding: .35rem .6rem; border-radius: .5rem; background: rgba(0,0,0,.6);
+         font: .75rem ui-monospace, "Cascadia Code", Consolas, monospace; color: #d1d1d6; pointer-events: none; white-space: pre; }
+  #hud[hidden] { display: none; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  @media (prefers-reduced-transparency: reduce) { #bar { background: #141414; backdrop-filter: none; } }
+</style>
+</head>
+<body>
+<canvas id="screen" tabindex="0"></canvas>
+<div id="hud" hidden></div>
+
+<div class="overlay" id="status"><div class="spin"></div><h1 id="st-title">Connecting…</h1><p id="st-text"></p></div>
+
+<div id="bar" class="hide" role="toolbar" aria-label="Phone controls">
+  <button data-nav="back" title="Back" aria-label="Back"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l-6 6 6 6"/></svg></button>
+  <button data-nav="home" title="Home" aria-label="Home"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6"/></svg></button>
+  <button data-nav="recents" title="Recent apps" aria-label="Recent apps"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4" y="4" width="12" height="12" rx="2.5"/></svg></button>
+  <span class="sep"></span>
+  <button data-nav="notif" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5 1.5 5h-13S5 12 5 8zM8.5 16a1.6 1.6 0 0 0 3 0"/></svg></button>
+  <button id="b-stats" title="Show performance" aria-label="Show performance" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15l4-5 3 3 6-8"/></svg></button>
+  <button id="b-full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4"/></svg></button>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const desktop = params.get("mode") === "desktop";
+const [maxW, maxH] = (params.get("res") || "1920x1080").split("x").map(Number);
+const cv = $("screen"), ctx = cv.getContext("2d", { alpha: false, desynchronized: true });
+
+/* ---------- status overlay ---------- */
+function status(title, text = "", { error = false, spin = false, retry = false } = {}) {
+  const o = $("status");
+  o.hidden = !title; o.className = "overlay" + (error ? " err" : "");
+  o.replaceChildren(...[
+    spin && Object.assign(document.createElement("div"), { className: "spin" }),
+    Object.assign(document.createElement("h1"), { textContent: title }),
+    text && Object.assign(document.createElement("p"), { textContent: text }),
+    retry && Object.assign(document.createElement("button"), { textContent: "Reconnect", onclick: () => location.reload() }),
+  ].filter(Boolean));
+}
+status("Connecting…", "Starting the stream on your phone", { spin: true });
+
+/* ---------- connection ---------- */
+const sock = new WebSocket(`ws://${location.host}/ws${location.search}`);
+sock.binaryType = "arraybuffer";
+let vw = 0, vh = 0, ended = false, gotFrame = false;
+const send = (m) => sock.readyState === 1 && sock.send(JSON.stringify(m));
+
+sock.onclose = () => { if (!ended) status("Disconnected", "The stream ended.", { error: true, retry: true }); };
+sock.onmessage = (ev) => {
+  if (typeof ev.data === "string") return control(JSON.parse(ev.data));
+  const b = new Uint8Array(ev.data);
+  if (b[0] === 1) {                       // picture size changed
+    vw = (b[1] << 8) | b[2]; vh = (b[3] << 8) | b[4];
+    needKey = true; fitDisplay();
+  } else if (b[0] === 2) decode(b[1] === 1, b.subarray(2));
+};
+
+function control(m) {
+  if (m.k === "hello") document.title = m.name ? `${m.name} · Monolith` : "Monolith";
+  else if (m.k === "error") { ended = true; status("Stream stopped", m.text, { error: true, retry: true }); }
+  else if (m.k === "stats") stats(m);
+}
+
+/* ---------- decode: hardware H.264, newest frame wins ---------- */
+let dec = null, cfg = "", needKey = true, ts = 0, pending = null, drawn = 0, decoded = 0, failures = 0;
+let ready = Promise.resolve();              // frames wait here (in order) while a decoder is being opened
+
+function codecOf(b) {                      // avc1.PPCCLL from the SPS (config is prepended to every keyframe)
+  for (let i = 0; i + 6 < Math.min(b.length, 128); i++)
+    if (b[i] === 0 && b[i + 1] === 0 && b[i + 2] === 1 && (b[i + 3] & 31) === 7)
+      return "avc1." + [b[i + 4], b[i + 5], b[i + 6]].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return null;
+}
+
+async function openDecoder(codec) {
+  if (dec && dec.state !== "closed") dec.close();
+  // GPU decode when this PC has it; otherwise let the browser pick (still low latency)
+  let conf = { codec, optimizeForLatency: true, hardwareAcceleration: "prefer-hardware" };
+  if (!(await VideoDecoder.isConfigSupported(conf).catch(() => ({}))).supported) delete conf.hardwareAcceleration;
+  dec = new VideoDecoder({
+    output: (f) => { failures = 0; decoded++; pending?.close(); pending = f; },  // never queue pictures: keep only the newest
+    error: (e) => {
+      cfg = ""; needKey = true; send({ t: "sync" }); console.warn("decoder", e.message);
+      if (++failures >= 3) status("Can't decode this video", e.message, { error: true });   // don't loop forever
+    },
+  });
+  dec.configure(conf);
+}
+
+function decode(key, data) {
+  if (key) {
+    const c = codecOf(data);
+    if (c && c !== cfg) { cfg = c; ready = openDecoder(c); }
+  }
+  ready.then(() => {
+    if (!dec || dec.state !== "configured" || (needKey && !key)) return;
+    if (dec.decodeQueueSize > 6) { needKey = true; send({ t: "sync" }); return; }   // viewer is behind: resync live
+    needKey = false;
+    dec.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: (ts += 1000), data }));
+  });
+}
+
+(function paint() {                        // runs at the monitor's refresh rate; draws only what is newest
+  if (pending) {
+    const f = pending; pending = null;
+    if (cv.width !== f.displayWidth || cv.height !== f.displayHeight) { cv.width = f.displayWidth; cv.height = f.displayHeight; }
+    ctx.drawImage(f, 0, 0); f.close(); drawn++;
+    if (!gotFrame) { gotFrame = true; $("status").hidden = true; fitDisplay(); }
+  }
+  requestAnimationFrame(paint);
+})();
+
+if (typeof VideoDecoder === "undefined") status("This browser can't decode video", "Open Monolith in Microsoft Edge or Chrome.", { error: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { needKey = true; send({ t: "sync" }); } });
+
+/* ---------- stats ---------- */
+let last = performance.now();
+function stats(s) {
+  const now = performance.now(), dt = (now - last) / 1000; last = now;
+  const shown = Math.round(drawn / dt), dec_ = Math.round(decoded / dt); drawn = decoded = 0;
+  $("hud").textContent = `${shown} fps shown · ${dec_} decoded\n${s.mbps} Mbps · ${s.w}×${s.h}\nlatency drift ${s.lag} ms · dropped ${s.dropped}`;
+}
+$("b-stats").onclick = (e) => {
+  const on = $("hud").hidden; $("hud").hidden = !on; e.currentTarget.setAttribute("aria-pressed", on);
+};
+
+/* ---------- pointer input ---------- */
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function toDevice(e) {
+  const r = cv.getBoundingClientRect(), s = Math.min(r.width / vw, r.height / vh);
+  const ox = (r.width - vw * s) / 2, oy = (r.height - vh * s) / 2;
+  return [clamp(Math.round((e.clientX - r.left - ox) / s), 0, vw - 1), clamp(Math.round((e.clientY - r.top - oy) / s), 0, vh - 1)];
+}
+const BTN = { 0: 1, 1: 4, 2: 2 };          // DOM button -> Android primary / tertiary / secondary
+const active = new Map();                   // pointerId -> true while pressed
+
+function pointer(action, c, e) {
+  if (!vw) return;
+  const mouse = e.pointerType === "mouse", [x, y] = toDevice(c);
+  const id = mouse ? (desktop ? -1 : -2) : e.pointerId;
+  const real = mouse && desktop;           // a real mouse (buttons, hover) only makes sense on the desktop display
+  send({ t: "p", a: action, i: id, x, y, p: action === 1 ? 0 : 1,
+         ab: real && action !== 2 ? (BTN[e.button] || 0) : 0, b: real ? e.buttons : 0 });
+}
+
+cv.addEventListener("pointerdown", (e) => {
+  cv.focus(); cv.setPointerCapture(e.pointerId);
+  if (e.pointerType === "mouse" && !desktop && e.button !== 0) {   // mirror: right click = Back, middle = Home
+    send({ t: "nav", k: e.button === 2 ? "back" : "home" }); return;
+  }
+  active.set(e.pointerId, true); pointer(0, e, e);
+});
+cv.addEventListener("pointermove", (e) => {
+  if (active.has(e.pointerId)) { for (const c of e.getCoalescedEvents?.() ?? [e]) pointer(2, c, e); }
+  else if (desktop && e.pointerType === "mouse") hover = e;
+});
+const lift = (action) => (e) => { if (active.delete(e.pointerId)) pointer(action, e, e); };
+cv.addEventListener("pointerup", lift(1));
+cv.addEventListener("pointercancel", lift(3));
+cv.addEventListener("contextmenu", (e) => e.preventDefault());
+
+let hover = null;                           // hover moves are sent at most once per frame
+(function hoverLoop() { if (hover) { pointer(7, hover, hover); hover = null; } requestAnimationFrame(hoverLoop); })();
+
+cv.addEventListener("wheel", (e) => {
+  e.preventDefault(); if (!vw) return;
+  const k = e.deltaMode === 0 ? 100 : 3, [x, y] = toDevice(e);
+  send({ t: "s", x, y, h: clamp(-e.deltaX / k, -16, 16), v: clamp(-e.deltaY / k, -16, 16) });
+}, { passive: false });
+
+/* ---------- keyboard ---------- */
+const KC = { Enter: 66, NumpadEnter: 66, Backspace: 67, Delete: 112, Tab: 61, Space: 62, ArrowUp: 19, ArrowDown: 20,
+  ArrowLeft: 21, ArrowRight: 22, Home: 122, End: 123, PageUp: 92, PageDown: 93, Insert: 124, Comma: 55, Period: 56,
+  Minus: 69, Equal: 70, BracketLeft: 71, BracketRight: 72, Backslash: 73, Semicolon: 74, Quote: 75, Slash: 76,
+  Backquote: 68, ShiftLeft: 59, ShiftRight: 60, ControlLeft: 113, ControlRight: 114, AltLeft: 57, AltRight: 58,
+  MetaLeft: 117, MetaRight: 118, CapsLock: 115, ContextMenu: 82, Escape: desktop ? 111 : 4 };
+for (let i = 0; i < 26; i++) KC["Key" + String.fromCharCode(65 + i)] = 29 + i;
+for (let i = 0; i < 10; i++) { KC["Digit" + i] = 7 + i; KC["Numpad" + i] = 144 + i; }
+for (let i = 1; i <= 12; i++) if (![5, 11, 12].includes(i)) KC["F" + i] = 130 + i;   // F5/F11/F12 stay with the window
+const meta = (e) => (e.shiftKey ? 0x41 : 0) | (e.altKey ? 0x12 : 0) | (e.ctrlKey ? 0x3000 : 0) | (e.metaKey ? 0x30000 : 0);
+
+// What a US keyboard types on each key. If your layout types something else (AZERTY, é, ü...), we send the character
+// itself, so typing is right on any layout; matching keys are real key presses, which games need (hold W to walk).
+const US = { Comma: ",", Period: ".", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\",
+  Semicolon: ";", Quote: "'", Slash: "/", Backquote: "`", Space: " " };
+const usChar = (code) => /^Key[A-Z]$/.test(code) ? code[3].toLowerCase() : /^Digit\d$/.test(code) ? code[5] : US[code];
+
+function onKey(e, action) {
+  if (!vw) return;
+  const c = KC[e.code], us = usChar(e.code), printable = e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
+  const sameAsUS = us === undefined || (e.shiftKey ? e.key.toLowerCase() : e.key) === us || e.key.toLowerCase() === us;
+  if (c !== undefined && !(printable && !sameAsUS)) { e.preventDefault(); send({ t: "k", a: action, c, m: meta(e), r: e.repeat ? 1 : 0 }); }
+  else if (printable) { e.preventDefault(); if (action === 0) send({ t: "txt", s: e.key }); }
+}
+addEventListener("keydown", (e) => onKey(e, 0));
+addEventListener("keyup", (e) => onKey(e, 1));
+
+/* ---------- toolbar ---------- */
+document.querySelectorAll("[data-nav]").forEach((b) => b.onclick = () => send({ t: "nav", k: b.dataset.nav }));
+$("b-full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+let hideTimer;
+addEventListener("pointermove", (e) => {
+  $("bar").classList.toggle("hide", !(innerHeight - e.clientY < 110));   // shows when the pointer nears the bottom edge
+  clearTimeout(hideTimer); hideTimer = setTimeout(() => $("bar").classList.add("hide"), 2500);
+});
+
+/* ---------- desktop: the Android display follows the window, like a monitor ---------- */
+let resizeTimer, lastSize = "";
+function fitDisplay() {
+  if (!desktop || !vw) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const s = Math.min(maxW / innerWidth, maxH / innerHeight, devicePixelRatio || 1);
+    const w = Math.round(innerWidth * s) & ~1, h = Math.round(innerHeight * s) & ~1, k = w + "x" + h;
+    if (k !== lastSize && w >= 320 && h >= 240) { lastSize = k; send({ t: "rs", w, h }); }
+  }, 150);
+}
+addEventListener("resize", fitDisplay);
+addEventListener("beforeunload", () => { ended = true; sock.close(); });
+</script>
+</body>
+</html>

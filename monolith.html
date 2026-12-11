@@ -158,10 +158,10 @@
       <p class="lede">Run your phone's desktop in a window, or mirror its screen.</p>
 
       <div id="setup" class="card empty" hidden>
-        <b>scrcpy is required</b>
-        Install it (adb is included), then restart Monolith:
+        <b>Phone components missing</b>
+        Monolith needs adb and scrcpy's phone-side server. The Monolith download includes both. If you run from source,
+        install them and restart:
         <p><code>winget install --exact Genymobile.scrcpy</code></p>
-        Or unzip the official release from github.com/Genymobile/scrcpy into the Monolith folder.
       </div>
 
       <h2>Phone</h2>
@@ -189,8 +189,8 @@
           <select id="res"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="2560x1440">2560 × 1440</option></select></label>
         <label>Frame rate
           <select id="fps"><option>30</option><option selected>60</option><option>90</option><option>120</option></select></label>
-        <label>Codec
-          <select id="codec"><option value="h265" selected>H.265 (sharper)</option><option value="h264">H.264 (compatible)</option></select></label>
+        <label>Bitrate
+          <select id="bitrate"><option value="auto" selected>Auto</option><option value="8">8 Mbps (light)</option><option value="16">16 Mbps</option><option value="24">24 Mbps</option><option value="40">40 Mbps (max)</option></select></label>
       </div>
       <details id="adv">
         <summary>Advanced</summary>
@@ -228,6 +228,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 let state = { version: -1, devices: [], specs: {}, sessions: {} }, selected = null, mode = "desktop";
+let wasRunning = false;
 
 /* ---------- accent color ---------- */
 const ACCENTS = { Blue: "#0a84ff", Graphite: "#f5f5f7", Green: "#30d158", Teal: "#64d2ff",
@@ -279,7 +280,7 @@ function render() {
   if (!ready.some((d) => d.serial === selected)) selected = ready[0]?.serial ?? null;
   const dev = state.devices.find((d) => d.serial === selected);
 
-  $("setup").hidden = state.scrcpy !== false;
+  $("setup").hidden = state.server !== false && state.adb !== false;
   $("nodev").hidden = state.devices.length > 0;
   $("devices").replaceChildren(...state.devices.map((d) => {
     const ok = d.state === "device", running = state.sessions[d.serial]?.running;
@@ -305,8 +306,9 @@ function render() {
   $("go").disabled = !selected;
   $("go").textContent = running ? "Stop" : mode === "desktop" ? "Start desktop" : "Start mirroring";
   $("go").classList.toggle("stop", running);
-  if (s && !running && !s.error) say("Session ended.");
-  if (s?.error) say("Stopped unexpectedly. Try H.264 or a lower resolution.\n" + s.error.split("\n").slice(-2).join("\n"), true);
+  if (wasRunning && !running && !s?.error) say("Session ended.");
+  if (s?.error) say(s.error.split("\n").slice(-3).join("\n"), true);
+  wasRunning = running;
 
   // specs
   const specs = selected ? state.specs[selected] : undefined;
@@ -340,10 +342,10 @@ $("go").onclick = async () => {
   const running = state.sessions[selected]?.running;
   say(running ? "Stopping…" : "Starting…");
   const body = running ? { serial: selected } : { serial: selected, mode, res: $("res").value,
-    fps: $("fps").value, codec: $("codec").value, app: $("app").value };
-  const r = await fetch(running ? "/api/stop" : "/api/launch", { method: "POST",
+    fps: $("fps").value, bitrate: $("bitrate").value, app: $("app").value };
+  const r = await fetch(running ? "/api/stop" : "/api/open", { method: "POST",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
-  say(r.error || (running ? "Stopped." : "Running. Close the window or press Stop to end."), !!r.error);
+  say(r.error || (running ? "Stopped." : "Opened in its own window. Close it or press Stop to end."), !!r.error);
 };
 
 render();

@@ -1,10 +1,10 @@
 """Monolith: your Android phone's desktop, in a window on your PC.
 
-Built on scrcpy (https://github.com/Genymobile/scrcpy, v3+ for virtual displays).
-Run:  python monolith.py   -> opens the control panel in your browser.
-No pip installs; standard library only.
+Streams through our own pipeline (stream.py) from scrcpy's phone-side server, and renders in an app window
+with hardware video decode (view.html). Run:  python monolith.py   (standard library only).
 """
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -12,32 +12,41 @@ import sys
 import threading
 import time
 import webbrowser
-from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
+
+import ws
+from stream import Stream
 
 FROZEN = getattr(sys, "frozen", False)  # running as Monolith.exe
 HERE = Path(sys.executable if FROZEN else __file__).resolve().parent  # where scrcpy gets unzipped
-PAGE = (Path(getattr(sys, "_MEIPASS", HERE)) / "monolith.html").read_bytes()  # read once, not per request
+ASSETS = Path(getattr(sys, "_MEIPASS", HERE))
+PAGE = (ASSETS / "monolith.html").read_bytes()  # read once, not per request
+VIEW = (ASSETS / "view.html").read_bytes()
 IDLE_EXIT = 20  # seconds with no page open and nothing streaming before Monolith quits
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flashes on Windows
 
 RESOLUTIONS = {"1280x720", "1920x1080", "2560x1440"}
 FPS = {"30", "60", "90", "120"}
-CODECS = {"h264", "h265"}
+BITRATES = {"auto", "8", "16", "24", "40"}  # Mbps
 PACKAGE = re.compile(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$")
 SEP = "@@MONOLITH@@"
 BATTERY_STATUS = {"2": "Charging", "3": "Discharging", "4": "Not charging", "5": "Full"}
 
 
 def find_tool(name):
-    """PATH first, then a scrcpy folder unzipped next to this file."""
+    """PATH first, then the scrcpy folder bundled next to this file (or a system install, for the phone server)."""
     found = shutil.which(name)
     if found:
         return found
-    for exe in HERE.glob(f"scrcpy*/{name}*"):
-        if exe.name in (name, f"{name}.exe"):  # not scrcpy.png, which ships beside scrcpy.exe
+    spots = list(HERE.glob(f"scrcpy*/{name}*"))
+    if name == "scrcpy-server":
+        scrcpy = shutil.which("scrcpy")
+        spots += [Path(scrcpy).parent / name] if scrcpy else []
+        spots += [Path("/usr/share/scrcpy") / name, Path("/usr/local/share/scrcpy") / name]
+    for exe in spots:
+        if exe.is_file() and exe.name in (name, f"{name}.exe"):  # not scrcpy.png, which ships beside scrcpy.exe
             return str(exe)
     return None
 
@@ -105,27 +114,34 @@ SPECS_CMD = (f"getprop; echo {SEP}; grep MemTotal /proc/meminfo; echo {SEP}; df 
              f"echo {SEP}; wm size; wm density; echo {SEP}; dumpsys battery; echo {SEP}; nproc")
 
 
-def build_args(opts):
-    """Validated launch options -> scrcpy argv. Raises ValueError on bad input."""
-    mode, res = opts.get("mode"), opts.get("res", "1920x1080")
-    fps, codec = str(opts.get("fps", "60")), opts.get("codec", "h265")
-    app = (opts.get("app") or "").strip()
-    if mode not in ("desktop", "mirror") or res not in RESOLUTIONS or fps not in FPS or codec not in CODECS:
+def parse_opts(q):
+    """Query-string/JSON options -> validated launch options. Raises ValueError on bad input."""
+    q = {k: v[0] if isinstance(v, list) else v for k, v in q.items()}  # parse_qs gives lists, JSON gives scalars
+    mode, res, fps = q.get("mode"), q.get("res", "1920x1080"), str(q.get("fps", "60"))
+    bitrate, app = str(q.get("bitrate", "auto")), (q.get("app") or "").strip()
+    if mode not in ("desktop", "mirror") or res not in RESOLUTIONS or fps not in FPS or bitrate not in BITRATES:
         raise ValueError("invalid option")
     if app and not PACKAGE.match(app):
         raise ValueError("app must be a package name like com.sec.android.app.launcher")
+    w, h = map(int, res.split("x"))
+    # ~0.12 bits per pixel per frame: sharp but light enough that a busy phone's encoder keeps up
+    bps = int(bitrate) * 1_000_000 if bitrate != "auto" else int(w * h * int(fps) * 0.12)
+    return {"serial": q.get("serial"), "mode": mode, "res": res, "fps": fps, "bitrate": bps, "app": app,
+            "dpi": round(h * 160 / 1080)}  # desktop-sized UI at any resolution
 
-    args = ["--serial", opts["serial"], f"--video-codec={codec}", "--video-bit-rate=16M",
-            f"--max-fps={fps}", "--stay-awake", "--window-title=Monolith"]
-    if mode == "desktop":
-        dpi = round(int(res.split("x")[1]) * 160 / 1080)  # desktop-sized UI at any resolution
-        # -x: the Android desktop resizes with the window, like a real monitor
-        args += [f"--new-display={res}/{dpi}", "-x", "--keep-active", "--display-ime-policy=local"]
-        if app:
-            args.append(f"--start-app={app}")
-    else:
-        args += [f"--max-size={max(map(int, res.split('x')))}", "--turn-screen-off"]
-    return args
+
+def app_window(url, size):
+    """Open url as a chromeless app window (Edge ships with Windows); fall back to the default browser."""
+    pf = [os.environ.get(k, "") for k in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData")]
+    candidates = [shutil.which(n) for n in ("msedge", "google-chrome", "chromium", "chrome")]
+    candidates += [Path(b) / rel for b in pf if b for rel in
+                   ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe")]
+    for exe in candidates:
+        if exe and Path(exe).is_file():
+            subprocess.Popen([str(exe), f"--app={url}", f"--window-size={size}"], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            return
+    webbrowser.open(url)
 
 
 class Hub:
@@ -134,7 +150,7 @@ class Hub:
     def __init__(self):
         self.cond = threading.Condition()
         self.version, self.devices, self.specs = 0, {}, {}
-        self.procs, self.logs = {}, {}
+        self.streams, self.errors = {}, {}
         self.tracker = None
         self.viewers, self.last_seen = 0, time.time() + 40  # extra grace while the browser starts
 
@@ -149,12 +165,11 @@ class Hub:
 
     def snapshot(self):
         with self.cond:
-            return {"version": self.version, "scrcpy": bool(find_tool("scrcpy")), "adb": bool(find_tool("adb")),
+            return {"version": self.version, "server": bool(find_tool("scrcpy-server")), "adb": bool(find_tool("adb")),
                     "devices": [{"serial": s, **d} for s, d in self.devices.items()],
                     "specs": dict(self.specs),
-                    "sessions": {s: {"running": p.poll() is None,
-                                     "error": "\n".join(self.logs[s]) if p.poll() not in (None, 0) else ""}
-                                 for s, p in self.procs.items()}}
+                    "sessions": {s: {"running": s in self.streams, "error": self.errors.get(s, "")}
+                                 for s in {*self.streams, *self.errors}}}
 
     # -- phones --------------------------------------------------------------
     def track(self):
@@ -198,31 +213,30 @@ class Hub:
                 self.specs[serial] = specs
         self.changed()
 
-    # -- scrcpy sessions -----------------------------------------------------
-    def start(self, serial, args):
-        self.stop(serial)
-        proc = subprocess.Popen([find_tool("scrcpy"), *args], stdout=subprocess.DEVNULL,
-                                stderr=subprocess.PIPE, text=True, errors="replace", creationflags=NO_WINDOW)
-        log = deque(maxlen=6)
+    # -- streams -------------------------------------------------------------
+    def attach(self, serial, stream):
         with self.cond:
-            self.procs[serial], self.logs[serial] = proc, log
+            old, self.streams[serial] = self.streams.get(serial), stream
+            self.errors.pop(serial, None)
+        if old:
+            old.stop()
+        self.changed()
 
-        def drain():  # keeps the pipe from filling and blocking scrcpy, then reports the exit
-            log.extend(line.rstrip() for line in proc.stderr)
-            proc.wait()
-            self.changed()
-        threading.Thread(target=drain, daemon=True).start()
+    def detach(self, serial, stream):
+        with self.cond:
+            if self.streams.get(serial) is stream:
+                del self.streams[serial]
+                if stream.error:
+                    self.errors[serial] = stream.error
         self.changed()
 
     def stop(self, serial):
-        with self.cond:
-            proc = self.procs.pop(serial, None)
-        if proc and proc.poll() is None:
-            proc.terminate()
-        self.changed()
+        stream = self.streams.get(serial)
+        if stream:
+            stream.stop()
 
     def shutdown(self):
-        for serial in list(self.procs):
+        for serial in list(self.streams):
             self.stop(serial)
         if self.tracker:
             self.tracker.kill()
@@ -246,10 +260,18 @@ class Handler(BaseHTTPRequestHandler):
         except ConnectionError:
             pass  # the page was closed mid long-poll
 
+    def same_origin(self):
+        # Only our own pages may drive this server (blocks other websites in the same browser).
+        return self.headers.get("Origin") in (None, f"http://{self.headers.get('Host')}")
+
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/":
             self.send(200, PAGE, "text/html; charset=utf-8")
+        elif url.path == "/view":
+            self.send(200, VIEW, "text/html; charset=utf-8")
+        elif url.path == "/ws":
+            self.serve_stream(parse_qs(url.query))
         elif url.path == "/api/state":
             since = parse_qs(url.query).get("since", ["-1"])[0]
             with HUB.cond:
@@ -265,19 +287,62 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send(404, {"error": "not found"})
 
+    def serve_stream(self, q):
+        """The viewer's WebSocket: video down, input up."""
+        key = self.headers.get("Sec-WebSocket-Key")
+        try:
+            if not (key and self.same_origin()):
+                raise ValueError("forbidden")
+            opts = parse_opts(q)
+            if HUB.devices.get(opts["serial"], {}).get("state") != "device":
+                raise ValueError("Phone not connected, or USB debugging not allowed on it yet.")
+            adb, jar = find_tool("adb"), find_tool("scrcpy-server")
+            if not (adb and jar):
+                raise ValueError("adb or the phone-side server is missing.")
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        self.send_response(101, "Switching Protocols")
+        for k, v in (("Upgrade", "websocket"), ("Connection", "Upgrade"), ("Sec-WebSocket-Accept", ws.accept_key(key))):
+            self.send_header(k, v)
+        self.end_headers()
+        self.close_connection = True
+        sock = ws.WebSocket(self.connection, self.rfile)
+        serial = opts["serial"]
+        stream = Stream(adb, jar, serial, opts, sock.send, sock.close)
+        HUB.attach(serial, stream)
+        try:
+            stream.start()
+            while msg := sock.recv():
+                if msg[0] == 1:
+                    try:
+                        stream.handle(json.loads(msg[1]))
+                    except json.JSONDecodeError:
+                        pass
+        except (RuntimeError, OSError) as e:
+            stream.error = stream.error or str(e)
+            try:
+                sock.send(json.dumps({"k": "error", "text": stream.error}))
+            except OSError:
+                pass
+        finally:
+            stream.stop()
+            sock.close()
+            HUB.detach(serial, stream)
+
     def do_POST(self):
-        # Only our own page may drive this server (blocks cross-site requests from other tabs).
-        if self.headers.get("Origin") not in (None, f"http://{self.headers.get('Host')}"):
+        if not self.same_origin():
             return self.send(403, {"error": "forbidden"})
         try:
-            opts = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-            serial = opts.get("serial")
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            serial = body.get("serial")
             if HUB.devices.get(serial, {}).get("state") != "device":
                 raise ValueError("Phone not connected, or USB debugging not allowed on it yet.")
-            if self.path == "/api/launch":
-                if not find_tool("scrcpy"):
-                    raise ValueError("scrcpy not found")
-                HUB.start(serial, build_args(opts))
+            if self.path == "/api/open":
+                opts = parse_opts(body)
+                if not (find_tool("adb") and find_tool("scrcpy-server")):
+                    raise ValueError("adb or the phone-side server is missing.")
+                url = f"http://{self.headers['Host']}/view?" + urlencode({**body, "serial": serial})
+                app_window(url, "1280,760" if opts["mode"] == "desktop" else "520,900")
             elif self.path == "/api/stop":
                 HUB.stop(serial)
             else:
@@ -291,18 +356,18 @@ def quit_when_idle(server):
     """The exe has no window to close: quit once the page is closed and nothing is streaming."""
     while True:
         time.sleep(5)
-        streaming = any(p.poll() is None for p in list(HUB.procs.values()))
-        if HUB.viewers == 0 and not streaming and time.time() - HUB.last_seen > IDLE_EXIT:
+        if HUB.viewers == 0 and not HUB.streams and time.time() - HUB.last_seen > IDLE_EXIT:
             return server.shutdown()
 
 
 def main():
     threading.Thread(target=HUB.track, daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # localhost only, free port
+    server.daemon_threads = True  # a connected viewer must not keep the process alive on exit
     threading.Thread(target=quit_when_idle, args=(server,), daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     print(f"Monolith running at {url}  (Ctrl+C to quit)", flush=True)
-    webbrowser.open(url)
+    app_window(url, "1100,760")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

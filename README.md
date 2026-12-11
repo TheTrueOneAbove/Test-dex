@@ -115,10 +115,14 @@ Android's own desktop windowing over USB (the developer settings *force desktop 
 activities*); restart the phone afterwards. No app has to be installed. It's most complete on Pixel 8 and newer with
 Android 16; older Android versions give resizable windows with a simpler home screen.
 
-## App icon and shortcut
+## App icon and desktop shortcut
 
-The first time `Monolith.exe` runs it adds itself to the desktop and Start menu (Appearance → *Add Monolith to desktop*
-does it again). Its windows use the Monolith icon.
+Appearance → *App icon* has 10 designs: Blue, Midnight, Graphite, Aurora, Mint, Sunset, Crimson, Gold, Glass and DeX.
+The choice is used inside Monolith, on its windows and on its desktop and Start menu shortcuts. The file
+`Monolith.exe` itself always shows Blue (an exe's icon is fixed when it is built).
+
+The first time `Monolith.exe` runs it adds itself to the desktop and Start menu. Appearance → *Show Monolith on my
+desktop* adds or removes the desktop shortcut.
 
 ## Phone model on connect
 

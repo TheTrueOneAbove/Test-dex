@@ -230,6 +230,12 @@
   .fields.three { grid-template-columns: repeat(3, 1fr); }
   input[type=number] { width: 100%; padding: .55rem .7rem; border-radius: .5rem; border: 1px solid var(--line-2); background: var(--raised); }
   input[type=range] { width: 100%; accent-color: var(--accent); }
+  .icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: .75rem; }
+  .icon-opt { display: grid; justify-items: center; gap: .4rem; padding: .7rem .4rem .55rem; border-radius: .75rem; background: var(--panel);
+              border: 1px solid var(--line); cursor: pointer; font-size: .75rem; color: var(--muted); }
+  .icon-opt img { width: 3.4rem; height: 3.4rem; transition: transform .3s var(--spring); }
+  .icon-opt:hover img { transform: scale(1.08) rotate(-3deg); }
+  .icon-opt[aria-checked="true"] { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent) inset; }
   .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .5rem; color: var(--ink); } .steps li::marker { color: var(--accent); font-weight: 600; }
   .hint { font-size: .8125rem; color: var(--muted); margin: .6rem 0 0; white-space: pre-line; }
   .row-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: 1.25rem; }
@@ -402,8 +408,14 @@
         <div class="swatches" id="swatches" role="group" aria-label="Accent color"></div>
         <div class="preview"><button class="primary" tabindex="-1">Preview</button><span class="msg">Buttons, selection and the active menu item use this color.</span></div>
       </div>
-      <h2>App</h2>
-      <div class="card" style="padding:1rem 1.1rem"><div class="row-actions" style="margin:0"><button class="ghost" id="shortcut">Add Monolith to desktop and Start menu</button><span class="hint" id="shortcut-msg" style="margin:0"></span></div></div>
+      <h2>App icon</h2>
+      <p class="hint" style="margin:-.2rem 0 .8rem">Used inside Monolith, on its windows, and on its desktop and Start menu shortcuts.</p>
+      <div class="icons" id="icons" role="radiogroup" aria-label="App icon"></div>
+      <h2>Desktop</h2>
+      <div class="card" style="padding:1rem 1.1rem">
+        <label class="check" style="margin:0"><input type="checkbox" id="desk"> Show Monolith on my desktop</label>
+        <p class="hint" id="desk-msg"></p>
+      </div>
     </section>
   </main>
 <div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta" style="display:grid;gap:.6rem;justify-items:center"><h2 id="rname"></h2><p id="rsub"></p></div></div>
@@ -798,11 +810,34 @@ fetch("/api/devices").then((r) => r.json()).then((d) => { saved = d.devices; if 
 
 /* ---------- desktop shortcut, Android desktop mode ---------- */
 const post = (url, b) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }).then((r) => r.json());
-$("shortcut").onclick = async () => { const r = await post("/api/shortcut"); $("shortcut-msg").textContent = r.error || r.message; };
 for (const [id, on] of [["dm-on", true], ["dm-off", false]]) $(id).onclick = async () => {
   $("dm-msg").textContent = "…"; const r = await post("/api/desktopmode", { serial: selected, on });
   $("dm-msg").textContent = r.error || (on ? "On. Restart the phone, then start Desktop." : "Off. Restart the phone to finish.");
 };
+
+/* ---------- app icon + desktop shortcut ---------- */
+let appState = null;
+function showIcon(id) {
+  const url = `/icon.png?v=${id}`;
+  document.querySelector(".brand .mark").src = url;
+  document.querySelector("link[rel=icon]").href = url;
+}
+function renderApp() {
+  $("icons").replaceChildren(...appState.icons.map(([id, name]) => {
+    const b = el("button", { className: "icon-opt", role: "radio" }, el("img", { src: `/icons/${id}.png`, alt: "" }), el("span", { textContent: name }));
+    b.setAttribute("aria-checked", id === appState.icon);
+    b.onclick = async () => { const r = await post("/api/app", { icon: id }); if (!r.error) { appState = r; renderApp(); showIcon(id); } };
+    return b;
+  }));
+  $("desk").checked = appState.desktop; $("desk").disabled = !appState.can_shortcut;
+  $("desk-msg").textContent = appState.can_shortcut ? "Adds or removes the Monolith shortcut on your desktop. It's also in the Start menu either way."
+                                                     : "Available in the Windows app (Monolith.exe).";
+}
+$("desk").onchange = async (e) => {
+  const r = await post("/api/app", { desktop: e.target.checked });
+  if (r.error) { $("desk-msg").textContent = r.error; e.target.checked = !e.target.checked; } else { appState = r; renderApp(); $("desk-msg").textContent = r.desktop ? "On your desktop." : "Removed from your desktop."; }
+};
+fetch("/api/app").then((r) => r.json()).then((s) => { appState = s; renderApp(); showIcon(s.icon); });
 
 render();
 sync();

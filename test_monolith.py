@@ -316,6 +316,37 @@ class SavedDevices(unittest.TestCase):
         self.assertIsNone(out["devices"]["R5"]["preset"])
 
 
+
+class AppIcon(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self._env = os.environ.get("APPDATA")
+        os.environ["APPDATA"] = tempfile.mkdtemp()
+
+    def tearDown(self):
+        os.environ.pop("APPDATA") if self._env is None else os.environ.__setitem__("APPDATA", self._env)
+
+    def test_ten_icons_each_with_png_and_ico(self):
+        import monolith
+        self.assertEqual(len(monolith.ICONS), 10)
+        for key, _ in monolith.ICONS:
+            self.assertTrue((monolith.ICONS_DIR / f"{key}.png").is_file() and (monolith.ICONS_DIR / f"{key}.ico").is_file(), key)
+
+    def test_choose_icon_and_reject_unknown(self):
+        import monolith
+        self.assertEqual(monolith.current_icon(), "blue")
+        self.assertEqual(monolith.app_action({"icon": "gold"})["icon"], "gold")
+        self.assertEqual(monolith.current_icon(), "gold")
+        with self.assertRaises(ValueError):
+            monolith.app_action({"icon": "../../etc/passwd"})
+
+    def test_desktop_shortcut_needs_the_windows_app(self):
+        import monolith
+        if not monolith.CAN_SHORTCUT:
+            with self.assertRaises(ValueError):
+                monolith.app_action({"desktop": True})
+
+
 class StreamProtocol(unittest.TestCase):
     def setUp(self):
         self.out, self.closed = [], threading.Event()

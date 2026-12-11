@@ -174,12 +174,13 @@
   .phone .hole { position: absolute; top: 7px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #000; z-index: 2; }
   .phone .clock { position: absolute; top: 22%; width: 100%; text-align: center; font-weight: 300; font-size: 2.1rem; letter-spacing: -.03em; z-index: 1; }
   .phone .clock small { display: block; font-size: .62rem; letter-spacing: 0; opacity: .8; margin-top: .1rem; }
-  .phone .rear { background: linear-gradient(160deg, color-mix(in srgb, var(--back) 80%, #fff), var(--back) 55%, color-mix(in srgb, var(--back) 60%, #000));
+  .phone .rear { overflow: visible; transform-style: preserve-3d; background: linear-gradient(160deg, color-mix(in srgb, var(--back) 80%, #fff), var(--back) 55%, color-mix(in srgb, var(--back) 60%, #000));
                  transform: translateZ(calc(var(--t) / -2 - .5px)) rotateY(180deg); }
-  .phone .rear::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.28), transparent 38%); }
-  .phone .lens { position: absolute; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a5a78, #0b0c10 60%); box-shadow: 0 0 0 3px #1a1a1d, 0 0 0 4.5px rgba(255,255,255,.16); }
-  .phone .flash { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #f5efe0; box-shadow: 0 0 0 2px #1a1a1d; }
-  .phone .housing { position: absolute; background: color-mix(in srgb, var(--back) 70%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.35) inset; }
+  .phone .rear::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(115deg, rgba(255,255,255,.28), transparent 38%); }
+  .phone .lens { position: absolute; transform-style: preserve-3d; } .phone .lens b, .phone .housing b { position: absolute; border-radius: 50%; box-shadow: 0 0 0 .5px rgba(255,255,255,.14); }
+  .phone.dark .lens b:nth-child(2) { background: #3b3b42 !important; }
+  .phone .flash { position: absolute; transform: translateZ(2px); width: 8px; height: 8px; border-radius: 50%; background: #f5efe0; box-shadow: 0 0 0 2px #1a1a1d; }
+  .phone .housing { position: absolute; transform-style: preserve-3d; background: color-mix(in srgb, var(--back) 70%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.35) inset; }
   .phone .key { position: absolute; width: var(--t); border-radius: 2px; background: color-mix(in srgb, var(--frame) 85%, #000);
                 transform-origin: left center; transform: translateX(var(--w)) rotateY(90deg); }
   .phone .logo { position: absolute; bottom: 14%; width: 100%; text-align: center; font-size: .55rem; letter-spacing: .3em; color: rgba(255,255,255,.55); }
@@ -210,6 +211,7 @@
   .fields.three { grid-template-columns: repeat(3, 1fr); }
   input[type=number] { width: 100%; padding: .55rem .7rem; border-radius: .5rem; border: 1px solid var(--line-2); background: var(--raised); }
   input[type=range] { width: 100%; accent-color: var(--accent); }
+  .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .5rem; color: var(--ink); } .steps li::marker { color: var(--accent); font-weight: 600; }
   .hint { font-size: .8125rem; color: var(--muted); margin: .6rem 0 0; white-space: pre-line; }
   .row-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: 1.25rem; }
   .ghost { padding: .6rem 1rem; border-radius: .55rem; border: 1px solid var(--line-2); background: none; cursor: pointer; }
@@ -230,6 +232,10 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M5.5 14h5M8 11.5V14"/></svg>Desktop</button>
       <button class="tab" role="tab" data-tab="device" aria-selected="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="1.6"/><path d="M7 12.2h2"/></svg>Device</button>
+      <button class="tab" role="tab" data-tab="capture" aria-selected="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><circle cx="8" cy="8" r="2.4"/></svg>Capture</button>
+      <button class="tab" role="tab" data-tab="saved" aria-selected="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 2h8v12l-4-3-4 3z" stroke-linejoin="round"/></svg>Saved</button>
       <button class="tab" role="tab" data-tab="lsfg" aria-selected="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 12l3-4 3 2 3-5 3 3"/><path d="M2 14h12" opacity=".5"/></svg>Frame gen</button>
       <button class="tab" role="tab" data-tab="appearance" aria-selected="false">
@@ -290,12 +296,6 @@
         <button class="primary" id="go" disabled>Start</button>
         <span class="msg" id="msg" role="status" aria-live="polite"></span>
       </div>
-      <details id="hdmi">
-        <summary>HDMI capture card (no streaming, full 60 fps)</summary>
-        <p class="lede">Phone's USB-C → HDMI adapter → a USB capture card in this PC. The card's picture is shown here
-          untouched: nothing is encoded on the phone. Needs a phone that can output video over USB-C (Galaxy S/Note/Tab do).</p>
-        <button id="cap">Open capture viewer</button>
-      </details>
     </section>
 
     <!-- Device specs -->
@@ -306,6 +306,31 @@
         <div class="stage" id="hero" hidden></div>
       </div>
       <div id="specs" class="specs"></div>
+    </section>
+
+    <!-- HDMI capture card -->
+    <section class="page" data-page="capture" hidden>
+      <h1>Capture card</h1>
+      <p class="lede">Show the phone's DeX straight from its HDMI output. Nothing is encoded or streamed, so the picture runs at the card's full frame rate.</p>
+      <div class="card" style="padding:1.1rem 1.3rem">
+        <ol class="steps">
+          <li>Plug a USB-C hub (or adapter) that has HDMI into the phone. Charge it through the hub's power port if it has one.</li>
+          <li>Connect the hub's HDMI to the capture card's <b>HDMI IN</b> with a normal HDMI cable.</li>
+          <li>Plug the card into a <b>USB 3.0</b> port on this PC (usually blue).</li>
+          <li>On the phone, turn on Samsung DeX and set the external screen to <b>1920 × 1080</b>.</li>
+        </ol>
+        <div class="row-actions"><button class="primary" id="cap">Open capture viewer</button></div>
+        <p class="hint">The viewer picks the card for you (not your webcam) and plays only the card's own audio. It says if the card is delivering under 50 fps.
+          View-only: use the phone's own mouse and keyboard, or connect adb over Wi-Fi for the other features.</p>
+      </div>
+    </section>
+
+    <!-- Saved devices -->
+    <section class="page" data-page="saved" hidden>
+      <h1>Saved devices</h1>
+      <p class="lede">Keep each phone's launch settings and frame-gen preset. They load by themselves when that phone connects.</p>
+      <div class="row-actions" style="margin:0 0 1rem"><button class="primary" id="sv-save" disabled>Save this phone's setup</button><span class="hint" id="sv-msg" style="margin:0"></span></div>
+      <div class="devices" id="sv-list"></div>
     </section>
 
     <!-- Frame generation (Lossless Scaling) -->
@@ -447,8 +472,10 @@ function render() {
     const info = modelInfo(state.specs[dev.serial]?.[0]?.rows.find((r) => r[0] === "Model")?.[1] || dev.model);
     if (!seen.has(dev.serial)) { seen.add(dev.serial); if (document.visibilityState === "visible") reveal(info, dev.serial); }
     else if (!$("reveal").hidden) $("rname").textContent = info.name;
-    showHero(info);
+    showHero(info); autoLoad(dev.serial);
   } else { $("hero").hidden = true; heroKey = ""; }
+
+  renderSaved();
 
   // specs
   const specs = selected ? state.specs[selected] : undefined;
@@ -497,7 +524,7 @@ const MODELS = { G991: ["Galaxy S21", 21, "base"], G996: ["Galaxy S21+", 21, "ba
   S911: ["Galaxy S23", 23, "base"], S916: ["Galaxy S23+", 23, "base"], S918: ["Galaxy S23 Ultra", 23, "ultra"], S711: ["Galaxy S23 FE", 23, "base"],
   S921: ["Galaxy S24", 24, "base"], S926: ["Galaxy S24+", 24, "base"], S928: ["Galaxy S24 Ultra", 24, "ultra"], S721: ["Galaxy S24 FE", 24, "base"],
   S931: ["Galaxy S25", 25, "base"], S936: ["Galaxy S25+", 25, "base"], S938: ["Galaxy S25 Ultra", 25, "ultra"], S937: ["Galaxy S25 Edge", 25, "edge"], S731: ["Galaxy S25 FE", 25, "base"] };
-const COLORS = { 21: ["#b9a7d8", "#8f7fb3"], 22: ["#5e7f6c", "#3f5a4a"], 23: ["#e6dccb", "#c9bda8"], 24: ["#8d8a85", "#6d6a66"], 25: ["#a9bfd2", "#7d96ad"], 0: ["#6b6f78", "#3a3d44"] };
+const COLORS = { 21: ["#b9a7d8", "#8f7fb3"], 22: ["#5e7f6c", "#3f5a4a"], 23: ["#e6dccb", "#c9bda8"], 24: ["#0d0d0f", "#111113"], 25: ["#0d0d0f", "#111113"], 0: ["#6b6f78", "#3a3d44"] };
 function modelInfo(s) {
   const code = /(?:SM[-_ ]?)?(G99[0168]|S90[168]|S91[168]|S711|S92[168]|S721|S93[1678]|S731)/i.exec(s || "")?.[1]?.toUpperCase();
   if (code) { const [name, gen, tier] = MODELS[code]; return { name, gen, tier }; }
@@ -508,25 +535,32 @@ function modelInfo(s) {
 function buildPhone(info, accentless) {
   const [frame, back] = COLORS[info.gen] || COLORS[0], ultra = info.tier === "ultra";
   const p = el("div", { className: "phone" + (ultra ? " ultra" : "") });
-  p.style.setProperty("--frame", ultra ? "#4a4a4e" : frame); p.style.setProperty("--back", ultra ? "#2f3035" : back);
+  const black = info.gen >= 24;
+  p.style.setProperty("--frame", black ? frame : ultra ? "#4a4a4e" : frame); p.style.setProperty("--back", black ? back : ultra ? "#2f3035" : back);
+  if (black) p.classList.add("dark");
   if (info.tier === "edge") p.style.setProperty("--t", "9px");
   for (let i = 0; i < 9; i++) { const s = el("div", { className: "slice" }); s.style.transform = `translateZ(${(i - 4) * 1.5}px)`; p.append(s); }
   const front = el("div", { className: "face front" }, el("div", { className: "screen" }, el("i", { className: "hole" }),
     el("div", { className: "clock", innerHTML: "9:41<small>Monolith</small>" })));
   const rear = el("div", { className: "face rear" });
-  const lens = (x, y, d) => { const l = el("i", { className: "lens" }); Object.assign(l.style, { left: x + "px", top: y + "px", width: d + "px", height: d + "px" }); return l; };
+  // a lens is a stack of discs at rising depth (barrel, rim, glass), so it really stands out of the back when the phone turns
+  const lens = (x, y, d) => {
+    const l = el("i", { className: "lens" }); Object.assign(l.style, { left: x + "px", top: y + "px", width: d + "px", height: d + "px" });
+    [[0, 0, "#1c1c20"], [1.2, 0, "#2c2c31"], [2.4, 0, "#17171a"], [3.4, 12, "#0a0a0c"], [4.2, 26, "radial-gradient(circle at 35% 30%, #5b6f96, #0b0c10 62%)"], [5, 44, "radial-gradient(circle at 40% 35%, #25304a, #050507 70%)"]]
+      .forEach(([z, inset, bg]) => { const r = el("b"); Object.assign(r.style, { inset: inset + "%", background: bg, transform: `translateZ(${z}px)` }); l.append(r); });
+    return l; };
+  const bump = (x, y, w, h, r) => { const b = el("div", { className: "housing" }); Object.assign(b.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", borderRadius: r });
+    for (const z of [1, 2, 3]) { const s = el("b"); Object.assign(s.style, { inset: "0", borderRadius: r, transform: `translateZ(${z}px)`, background: "color-mix(in srgb, var(--back) 80%, #000)" }); b.append(s); } return b; };
   if (ultra) {                                  // four big individual lenses (S22 Ultra and newer) or a housing (S21 Ultra)
-    if (info.gen === 21) { const b = el("div", { className: "housing" }); Object.assign(b.style, { left: "10px", top: "10px", width: "74px", height: "92px", borderRadius: "16px" }); rear.append(b); }
+    if (info.gen === 21) rear.append(bump(10, 10, 74, 92, "16px"));
     rear.append(lens(18, 20, 24), lens(18, 52, 24), lens(50, 20, 24), lens(50, 52, 24), Object.assign(el("i", { className: "flash" }), { style: "left:92px;top:26px" }));
   } else if (info.gen === 21) {                // contour-cut housing, three lenses
-    const b = el("div", { className: "housing" }); Object.assign(b.style, { left: "8px", top: "8px", width: "54px", height: "100px", borderRadius: "18px 18px 22px 22px" });
-    rear.append(b, lens(15, 16, 24), lens(15, 46, 24), lens(15, 76, 24));
+    rear.append(bump(8, 8, 54, 100, "18px 18px 22px 22px"), lens(15, 16, 24), lens(15, 46, 24), lens(15, 76, 24));
   } else {                                      // S22 and newer: three individual lenses
     rear.append(lens(16, 18, 26), lens(16, 52, 26), lens(16, 86, 26), Object.assign(el("i", { className: "flash" }), { style: "left:52px;top:24px" }));
   }
   rear.append(el("div", { className: "logo", textContent: "SAMSUNG" }));
   p.append(front, rear);
-  for (const [top, len] of [[70, 34], [118, 22]]) { const k = el("div", { className: "key" }); k.style.top = top + "px"; k.style.height = len + "px"; p.append(k); }
   return p;
 }
 // idle sway + drag to rotate, one rAF loop per phone
@@ -613,6 +647,45 @@ $("ls-launch").onclick = () => lsPost({ action: "launch" }, "Starting…");
 $("ls-restore").onclick = () => lsPost({ action: "restore" }, "Restoring…");
 $("ls-save").onclick = () => lsPost({ action: "setpath", path: $("ls-path").value }, "Checking…");
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => t.dataset.tab === "lsfg" && loadLs()));
+
+/* ---------- saved devices ---------- */
+let saved = {}; const autoLoaded = new Set();
+const curOptions = () => ({ mode, res: $("res").value, fps: $("fps").value, bitrate: $("bitrate").value, audio: $("audio").checked ? "1" : "0", app: $("app").value });
+function applyOptions(o, preset) {
+  document.querySelector(`.seg button[data-mode="${o.mode}"]`)?.click();
+  for (const k of ["res", "fps", "bitrate", "app"]) if (o[k] !== undefined) $(k).value = o[k];
+  $("audio").checked = o.audio !== "0";
+  if (preset && ls?.presets[preset]) { lsPreset = preset; lsFill(ls.presets[preset]); lsMark(); } else if (preset) lsPreset = preset;
+}
+function renderSaved() {
+  const dev = state.devices.find((d) => d.serial === selected && d.state === "device");
+  $("sv-save").disabled = !dev;
+  const rows = Object.entries(saved);
+  $("sv-list").replaceChildren(...(rows.length ? rows.map(([serial, d]) => {
+    const o = d.options, live = state.devices.some((x) => x.serial === serial && x.state === "device");
+    const card = el("div", { className: "device", style: "cursor:default" }, el("span", { className: "dot " + (live ? "ok" : "") }),
+      el("span", {}, el("span", { className: "name", textContent: d.name }),
+        el("span", { className: "meta", textContent: `${o.mode === "mirror" ? "Mirror" : "Desktop"} · ${o.res || "—"} · ${o.fps} fps · ${o.bitrate === "auto" ? "auto bitrate" : o.bitrate + " Mbps"}${d.preset ? " · " + (ls?.presets[d.preset]?.label || d.preset) + " frame gen" : ""}` })));
+    const load = el("button", { className: "ghost", textContent: "Load", style: "margin-left:auto" }), del = el("button", { className: "ghost", textContent: "Delete" });
+    load.onclick = () => { applyOptions(o, d.preset); $("sv-msg").textContent = "Loaded into Desktop and Frame gen."; };
+    del.onclick = async () => { saved = (await savedPost({ action: "delete", serial })).devices; renderSaved(); };
+    card.append(load, del); return card;
+  }) : [el("p", { className: "hint", textContent: "Nothing saved yet. Connect a phone, set it up, and press Save." })]));
+}
+const savedPost = (b) => fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json());
+async function loadSaved() { saved = (await fetch("/api/devices").then((r) => r.json())).devices; renderSaved(); }
+$("sv-save").onclick = async () => {
+  const dev = state.devices.find((d) => d.serial === selected);
+  const r = await savedPost({ action: "save", serial: selected, name: nameOf(dev), options: curOptions(), preset: lsPreset });
+  $("sv-msg").textContent = r.error || "Saved."; if (r.devices) saved = r.devices; renderSaved();
+};
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => t.dataset.tab === "saved" && loadSaved()));
+// a saved phone loads its own settings the first time it connects
+function autoLoad(serial) {
+  if (!saved[serial] || autoLoaded.has(serial)) return; autoLoaded.add(serial);
+  applyOptions(saved[serial].options, saved[serial].preset);
+}
+fetch("/api/devices").then((r) => r.json()).then((d) => { saved = d.devices; if (selected) autoLoad(selected); renderSaved(); });
 
 render();
 sync();

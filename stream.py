@@ -201,7 +201,7 @@ class Stream:
             raise RuntimeError("Could not copy the Monolith server to the phone:\n" + (r.stderr or r.stdout).strip())
         self.listener = socket.socket()
         self.listener.bind(("127.0.0.1", 0))
-        self.listener.listen(2)
+        self.listener.listen(8)  # video, audio and control connect back to back; Windows refuses beyond the backlog
         r = adb_run(self.adb, "-s", self.serial, "reverse", f"localabstract:scrcpy_{self.scid:08x}",
                     f"tcp:{self.listener.getsockname()[1]}")
         if r.returncode:

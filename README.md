@@ -1,7 +1,13 @@
-# DeX for PC
+# Monolith
 
-Run your Android phone's desktop mode in a resizable window on your PC, or mirror the phone screen.
-This replaces Samsung's discontinued DeX for PC app. It is built on [scrcpy](https://github.com/Genymobile/scrcpy).
+Your Android phone's desktop, in a window on your PC. Monolith replaces Samsung's discontinued DeX for PC app.
+It is built on [scrcpy](https://github.com/Genymobile/scrcpy).
+
+- **Desktop:** a separate Android desktop that resizes with its window. Your phone stays usable.
+- **Mirror:** shows your phone's screen and turns the phone's display off to save battery.
+- **Device:** reads your phone's specs once when it connects: model, Android/One UI, chipset, RAM, storage,
+  display and battery.
+- **Appearance:** pick an accent color. Your choice is remembered.
 
 ## Setup (once)
 
@@ -9,18 +15,19 @@ This replaces Samsung's discontinued DeX for PC app. It is built on [scrcpy](htt
 2. Install scrcpy v3 or later (it includes adb):
    `winget install --exact Genymobile.scrcpy`.
    You can also unzip the official release into this folder.
-3. On the phone, turn on **Developer options**, then **USB debugging**, and plug the phone in with USB.
+3. On the phone, turn on **Developer options**, then **USB debugging**, and plug the phone in.
 
 ## Run
 
-Double-click `Start DeX.bat` (or run `python dex.py`). A control panel opens in your browser.
-Pick your phone, choose **Desktop** or **Mirror phone**, and press **Start**.
+Double-click `Start Monolith.bat` (or run `python monolith.py`). The control panel opens in your browser.
 
-- **Desktop** creates a separate Android display at desktop density. It resizes with the window, and
-  your phone stays usable. If the desktop opens empty, enter a launcher package in **Start app**.
-- **Mirror phone** shows the phone's own screen and turns the phone's display off to save battery.
-- If it won't start, switch the codec to **H.264** or lower the resolution.
+## Performance
 
-Defaults: H.265, 16 Mbps, 60 fps, hardware decoding. The panel only listens on `127.0.0.1`.
+- Phones are detected the moment they connect (`adb track-devices`), with no polling.
+- The page updates through one long-poll request that the server answers only when something changes.
+- Specs are read once per connection, in a single adb call.
+- The stream uses H.265 at 16 Mbps with hardware decoding. Switch to H.264 if a phone won't start.
 
-Tests: `python -m unittest test_dex`
+The panel only listens on `127.0.0.1` and rejects requests from other sites.
+
+Tests: `python -m unittest test_monolith`

@@ -83,6 +83,10 @@ class ControlMessages(unittest.TestCase):
         got = stream.scroll(260, 1026, 1080, 1920, 16, -16, 1)
         self.assertEqual(got, bytes([3, 0, 0, 1, 4, 0, 0, 4, 2, 0x04, 0x38, 0x07, 0x80, 0x7F, 0xFF, 0x80, 0, 0, 0, 0, 1]))
 
+    def test_set_clipboard(self):
+        self.assertEqual(stream.set_clipboard(0x0102030405060708, "hello, world!"),
+                         bytes([9, 1, 2, 3, 4, 5, 6, 7, 8, 1, 0, 0, 0, 0x0D]) + b"hello, world!")
+
     def test_small_messages(self):
         self.assertEqual(stream.display_power(True), bytes([10, 1]))
         self.assertEqual(stream.start_app("firefox"), bytes([16, 7]) + b"firefox")
@@ -209,6 +213,13 @@ class StreamProtocol(unittest.TestCase):
         self.wait(lambda: len(self.frames()) > shown, "resumed at keyframe")
         self.assertEqual(self.frames()[-1][:2], b"\x02\x01")
         self.assertNotIn(b"stale", b"".join(self.frames()))
+
+    def test_paste_sends_clipboard(self):
+        self.phone.session(1080, 1920)
+        self.wait(lambda: self.st.size == (1080, 1920))
+        self.st.handle({"t": "paste", "s": "héllo"})
+        want = stream.set_clipboard(1, "héllo")
+        self.wait(lambda: bytes(self.phone.control).endswith(want), "clipboard bytes")
 
     def test_stats_report(self):
         self.st.frames = 60

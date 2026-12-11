@@ -55,8 +55,12 @@ Install Python 3 and scrcpy 5.0.1 (`winget install --exact Genymobile.scrcpy`), 
 | Mouse / touch | Click, drag, hover (Desktop mode), right-click = Back (Mirror mode) |
 | Wheel | Scroll |
 | Keyboard | Real key presses; other layouts and symbols (é, ü) are typed as text |
+| Ctrl+V | Pastes your PC clipboard text onto the phone |
 | Window edge | Resizing the window resizes the Android desktop (Desktop mode) |
 | Bottom edge | Back, Home, Recents, Notifications, performance stats, full screen |
+
+**Not yet:** phone audio on the PC (sound still plays on the phone), and copying from the phone to the PC clipboard.
+Ctrl+V pastes your PC clipboard onto the phone.
 
 Tests: `python -m unittest test_monolith`. Every push to `main` builds `Monolith-win64.zip` on GitHub Actions
 and publishes it as the latest release.

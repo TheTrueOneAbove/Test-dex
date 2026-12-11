@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Monolith</title>
+<link rel="icon" href="/icon.png">
 <style>
   :root {
     --accent: #0a84ff; --on-accent: #fff;
@@ -25,8 +26,7 @@
   aside { display: flex; flex-direction: column; border-right: 1px solid var(--line); padding: 1.25rem .75rem; }
   .brand { display: flex; align-items: center; gap: .6rem; padding: 0 .6rem 1.5rem; font-weight: 650;
            font-size: 1.05rem; letter-spacing: -0.01em; }
-  .mark { width: .7rem; height: 1.15rem; border-radius: .15rem; background: var(--accent);
-          box-shadow: 0 0 0 1px rgba(255,255,255,.08) inset; }
+  .mark { width: 1.6rem; height: 1.6rem; border-radius: .45rem; }
   nav { display: grid; gap: .125rem; }
   .tab { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .5rem .6rem; border: 0;
          border-radius: .45rem; background: none; color: var(--muted); text-align: left; cursor: pointer;
@@ -184,6 +184,7 @@
   .phone .key { position: absolute; width: var(--t); border-radius: 2px; background: color-mix(in srgb, var(--frame) 85%, #000);
                 transform-origin: left center; transform: translateX(var(--w)) rotateY(90deg); }
   .phone .logo { position: absolute; bottom: 14%; width: 100%; text-align: center; font-size: .55rem; letter-spacing: .3em; color: rgba(255,255,255,.55); }
+  .phone .pear { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%) translateZ(1px); opacity: .9; }
   .phone-shadow { width: 120px; height: 18px; margin-top: 1.1rem; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.65), transparent); filter: blur(4px); }
 
   /* cinematic reveal */
@@ -226,7 +227,7 @@
 <body>
 <div class="app">
   <aside>
-    <div class="brand"><span class="mark" aria-hidden="true"></span>Monolith</div>
+    <div class="brand"><img class="mark" src="/icon.png" alt="" aria-hidden="true">Monolith</div>
     <nav role="tablist" aria-label="Sections">
       <button class="tab" role="tab" data-tab="launch" aria-selected="true">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M5.5 14h5M8 11.5V14"/></svg>Desktop</button>
@@ -292,6 +293,13 @@
           <input type="text" id="app" placeholder="com.sec.android.app.launcher" spellcheck="false" autocomplete="off"></label>
       </details>
 
+      <div class="card" id="dm" hidden style="padding:1rem 1.1rem;margin:1rem 0 0">
+        <b id="dm-title">Desktop mode for this phone</b>
+        <p class="hint" style="margin:.3rem 0 .8rem">This phone has no DeX. Android's own desktop mode (resizable windows on the PC screen) can be turned on over USB, no app needed.
+          Restart the phone after turning it on. Works best on Android 13 and newer; Pixel 8 and newer on Android 16 get the most complete version.</p>
+        <div class="row-actions" style="margin:0"><button class="ghost" id="dm-on">Turn on desktop mode</button><button class="ghost" id="dm-off">Turn off</button><span class="hint" id="dm-msg" style="margin:0"></span></div>
+      </div>
+
       <div class="actions">
         <button class="primary" id="go" disabled>Start</button>
         <span class="msg" id="msg" role="status" aria-live="polite"></span>
@@ -339,9 +347,9 @@
       <p class="lede">Launch your own copy of Lossless Scaling and set its frame generation from here.</p>
       <div class="card" style="padding:1rem 1.1rem">
         <div class="device" style="border:0;padding:0;background:none;cursor:default"><span class="dot" id="ls-dot"></span>
-          <span><span class="name" id="ls-state">Looking for Lossless Scaling…</span><span class="meta" id="ls-exe-note"></span></span></div>
-        <div class="row-actions" id="ls-pathrow" hidden>
-          <input type="text" id="ls-path" placeholder="C:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\LosslessScaling.exe" spellcheck="false" style="flex:1;min-width:14rem">
+          <span><span class="name" id="ls-state">Looking for Lossless Scaling…</span><span class="meta" id="ls-exe-note" style="white-space:pre-line;word-break:break-all"></span></span></div>
+        <div class="row-actions" id="ls-pathrow">
+          <input type="text" id="ls-path" placeholder="Path to LosslessScaling.exe (no Steam needed)" spellcheck="false" style="flex:1;min-width:14rem">
           <button class="ghost" id="ls-save">Use this</button></div>
       </div>
       <h2>Preset</h2>
@@ -354,9 +362,11 @@
         <label>Target FPS (adaptive)<input type="number" id="ls-target" min="10" max="480" step="1"></label>
         <label>Flow scale <output id="ls-flow-out"></output><input type="range" id="ls-flow" min="10" max="100" step="5"></label>
         <label>Capture<select id="ls-cap"><option value="WGC">WGC (newer)</option><option value="DXGI">DXGI</option></select></label>
+        <label>Upscaler<select id="ls-scale"><option value="OFF">Off</option><option value="FSR">AMD FSR</option><option value="NIS">NVIDIA NIS</option><option value="LS1">LS1</option><option value="SGSR">SGSR</option></select></label>
         <label>Profile<select id="ls-profile"></select></label>
       </div>
       <label class="check"><input type="checkbox" id="ls-perf"> Performance mode (lighter model)</label>
+      <p class="hint" id="ls-gpu"></p>
       <div class="row-actions">
         <button class="primary" id="ls-apply">Apply &amp; launch</button>
         <button class="ghost" id="ls-apply-only">Apply only</button>
@@ -374,6 +384,8 @@
         <div class="swatches" id="swatches" role="group" aria-label="Accent color"></div>
         <div class="preview"><button class="primary" tabindex="-1">Preview</button><span class="msg">Buttons, selection and the active menu item use this color.</span></div>
       </div>
+      <h2>App</h2>
+      <div class="card" style="padding:1rem 1.1rem"><div class="row-actions" style="margin:0"><button class="ghost" id="shortcut">Add Monolith to desktop and Start menu</button><span class="hint" id="shortcut-msg" style="margin:0"></span></div></div>
     </section>
   </main>
 <div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta" style="display:grid;gap:.6rem;justify-items:center"><h2 id="rname"></h2><p id="rsub"></p></div></div>
@@ -473,7 +485,8 @@ function render() {
     if (!seen.has(dev.serial)) { seen.add(dev.serial); if (document.visibilityState === "visible") reveal(info, dev.serial); }
     else if (!$("reveal").hidden) $("rname").textContent = info.name;
     showHero(info); autoLoad(dev.serial);
-  } else { $("hero").hidden = true; heroKey = ""; }
+    $("dm").hidden = info.brand === "samsung" || mode !== "desktop";
+  } else { $("hero").hidden = true; heroKey = ""; $("dm").hidden = true; }
 
   renderSaved();
 
@@ -525,41 +538,78 @@ const MODELS = { G991: ["Galaxy S21", 21, "base"], G996: ["Galaxy S21+", 21, "ba
   S921: ["Galaxy S24", 24, "base"], S926: ["Galaxy S24+", 24, "base"], S928: ["Galaxy S24 Ultra", 24, "ultra"], S721: ["Galaxy S24 FE", 24, "base"],
   S931: ["Galaxy S25", 25, "base"], S936: ["Galaxy S25+", 25, "base"], S938: ["Galaxy S25 Ultra", 25, "ultra"], S937: ["Galaxy S25 Edge", 25, "edge"], S731: ["Galaxy S25 FE", 25, "base"] };
 const COLORS = { 21: ["#b9a7d8", "#8f7fb3"], 22: ["#5e7f6c", "#3f5a4a"], 23: ["#e6dccb", "#c9bda8"], 24: ["#0d0d0f", "#111113"], 25: ["#0d0d0f", "#111113"], 0: ["#6b6f78", "#3a3d44"] };
+const PIXEL_COLORS = { 6: ["#3c3c3c", "#e9d3c3"], 7: ["#cfd3d6", "#e8e9ea"], 8: ["#2a2c2f", "#9fb8c9"], 9: ["#d9c3c8", "#f0d6dc"], 10: ["#3a4a6a", "#4f6a95"] };
+const hash = (s) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 function modelInfo(s) {
-  const code = /(?:SM[-_ ]?)?(G99[0168]|S90[168]|S91[168]|S711|S92[168]|S721|S93[1678]|S731)/i.exec(s || "")?.[1]?.toUpperCase();
-  if (code) { const [name, gen, tier] = MODELS[code]; return { name, gen, tier }; }
-  const m = /S(2[1-5])\s*(Ultra|\+|FE|Edge)?/i.exec(s || "");   // "Galaxy S24 Ultra"
-  if (m) return { name: `Galaxy S${m[1]}${m[2] ? (m[2] === "+" ? "+" : " " + m[2]) : ""}`, gen: +m[1], tier: /ultra/i.test(m[2] || "") ? "ultra" : "base" };
-  return { name: s || "Your phone", gen: 0, tier: "base" };
+  s = (s || "").replace(/_/g, " ");
+  const code = /(?:SM[-_ ]?)?(G99[0168]|S90[168]|S91[168]|S711|S92[168]|S721|S93[1678]|S731)/i.exec(s)?.[1]?.toUpperCase();
+  if (code) { const [name, gen, tier] = MODELS[code]; return { brand: "samsung", name, gen, tier }; }
+  const m = /Galaxy\s*S(2[1-5])\s*(Ultra|\+|FE|Edge)?/i.exec(s);   // "Galaxy S24 Ultra"
+  if (m) return { brand: "samsung", name: `Galaxy S${m[1]}${m[2] ? (m[2] === "+" ? "+" : " " + m[2]) : ""}`, gen: +m[1], tier: /ultra/i.test(m[2] || "") ? "ultra" : "base" };
+  const px = /Pixel\s*(\d{1,2})\s*(Pro\s*XL|Pro\s*Fold|Pro|XL|a)?\b/i.exec(s);   // "Pixel 8 Pro", "Pixel 9a"
+  if (px && +px[1] >= 6 && +px[1] <= 10) {
+    const kind = (px[2] || "").replace(/\s+/g, " ").trim();
+    return { brand: "pixel", name: `Pixel ${px[1]}${kind ? (kind.toLowerCase() === "a" ? "a" : " " + kind.replace(/\b\w/g, (c) => c.toUpperCase()).replace("Xl", "XL")) : ""}`,
+             gen: +px[1], tier: /pro/i.test(kind) ? "pro" : kind.toLowerCase() === "a" ? "a" : "base" };
+  }
+  return { brand: "pear", name: s.trim() || "Your phone", gen: 0, tier: "base", seed: hash(s || "pear") };   // anything else: a Pear phone
 }
-function buildPhone(info, accentless) {
-  const [frame, back] = COLORS[info.gen] || COLORS[0], ultra = info.tier === "ultra";
-  const p = el("div", { className: "phone" + (ultra ? " ultra" : "") });
-  const black = info.gen >= 24;
-  p.style.setProperty("--frame", black ? frame : ultra ? "#4a4a4e" : frame); p.style.setProperty("--back", black ? back : ultra ? "#2f3035" : back);
-  if (black) p.classList.add("dark");
-  if (info.tier === "edge") p.style.setProperty("--t", "9px");
+function buildPhone(info) {
+  const p = el("div", { className: "phone " + info.brand });
+  let frame, back;
+  if (info.brand === "samsung") {
+    [frame, back] = COLORS[info.gen] || COLORS[0];
+    if (info.gen < 24 && info.tier === "ultra") [frame, back] = ["#4a4a4e", "#2f3035"];
+    if (info.gen >= 24) p.classList.add("dark");
+    if (info.tier === "ultra") p.classList.add("ultra");
+    if (info.tier === "edge") p.style.setProperty("--t", "9px");
+  } else if (info.brand === "pixel") {
+    [frame, back] = PIXEL_COLORS[info.gen];
+    if (info.tier === "pro") frame = "#b9bcc0";
+  } else {
+    const hue = info.seed % 360;   // every unknown phone gets its own Pear colour
+    frame = `hsl(${hue} 12% 72%)`; back = `hsl(${hue} 45% 62%)`;
+  }
+  p.style.setProperty("--frame", frame); p.style.setProperty("--back", back);
   for (let i = 0; i < 9; i++) { const s = el("div", { className: "slice" }); s.style.transform = `translateZ(${(i - 4) * 1.5}px)`; p.append(s); }
   const front = el("div", { className: "face front" }, el("div", { className: "screen" }, el("i", { className: "hole" }),
     el("div", { className: "clock", innerHTML: "9:41<small>Monolith</small>" })));
   const rear = el("div", { className: "face rear" });
+  const u = (v) => typeof v === "number" ? v + "px" : v;
   // a lens is a stack of discs at rising depth (barrel, rim, glass), so it really stands out of the back when the phone turns
   const lens = (x, y, d) => {
-    const l = el("i", { className: "lens" }); Object.assign(l.style, { left: x + "px", top: y + "px", width: d + "px", height: d + "px" });
+    const l = el("i", { className: "lens" }); Object.assign(l.style, { left: u(x), top: u(y), width: d + "px", height: d + "px" });
     [[0, 0, "#1c1c20"], [1.2, 0, "#2c2c31"], [2.4, 0, "#17171a"], [3.4, 12, "#0a0a0c"], [4.2, 26, "radial-gradient(circle at 35% 30%, #5b6f96, #0b0c10 62%)"], [5, 44, "radial-gradient(circle at 40% 35%, #25304a, #050507 70%)"]]
-      .forEach(([z, inset, bg]) => { const r = el("b"); Object.assign(r.style, { inset: inset + "%", background: bg, transform: `translateZ(${z}px)` }); l.append(r); });
+      .forEach(([z, inset, bg]) => { const r = el("b"); Object.assign(r.style, { inset: inset + "%", background: bg, transform: `translateZ(${z + 3}px)` }); l.append(r); });
     return l; };
-  const bump = (x, y, w, h, r) => { const b = el("div", { className: "housing" }); Object.assign(b.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", borderRadius: r });
-    for (const z of [1, 2, 3]) { const s = el("b"); Object.assign(s.style, { inset: "0", borderRadius: r, transform: `translateZ(${z}px)`, background: "color-mix(in srgb, var(--back) 80%, #000)" }); b.append(s); } return b; };
-  if (ultra) {                                  // four big individual lenses (S22 Ultra and newer) or a housing (S21 Ultra)
-    if (info.gen === 21) rear.append(bump(10, 10, 74, 92, "16px"));
-    rear.append(lens(18, 20, 24), lens(18, 52, 24), lens(50, 20, 24), lens(50, 52, 24), Object.assign(el("i", { className: "flash" }), { style: "left:92px;top:26px" }));
-  } else if (info.gen === 21) {                // contour-cut housing, three lenses
-    rear.append(bump(8, 8, 54, 100, "18px 18px 22px 22px"), lens(15, 16, 24), lens(15, 46, 24), lens(15, 76, 24));
-  } else {                                      // S22 and newer: three individual lenses
-    rear.append(lens(16, 18, 26), lens(16, 52, 26), lens(16, 86, 26), Object.assign(el("i", { className: "flash" }), { style: "left:52px;top:24px" }));
+  const bump = (x, y, w, h, r, bg = "color-mix(in srgb, var(--back) 80%, #000)") => { const b = el("div", { className: "housing" });
+    Object.assign(b.style, { left: u(x), top: u(y), width: u(w), height: u(h), borderRadius: r, background: "none", boxShadow: "none" });
+    for (const z of [.6, 1.2, 1.8, 2.4, 3]) { const s = el("b"); Object.assign(s.style, { inset: "0", borderRadius: r, transform: `translateZ(${z}px)`, background: bg }); b.append(s); } return b; };
+  const flash = (x, y) => Object.assign(el("i", { className: "flash" }), { style: `left:${u(x)};top:${u(y)}` });
+  if (info.brand === "samsung") {
+    const ultra = info.tier === "ultra";
+    if (ultra) {                                  // four big individual lenses (S22 Ultra and newer) or a housing (S21 Ultra)
+      if (info.gen === 21) rear.append(bump(10, 10, 74, 92, "16px"));
+      rear.append(lens(18, 20, 24), lens(18, 52, 24), lens(50, 20, 24), lens(50, 52, 24), flash(92, 26));
+    } else if (info.gen === 21) {                // contour-cut housing, three lenses
+      rear.append(bump(8, 8, 54, 100, "18px 18px 22px 22px"), lens(15, 16, 24), lens(15, 46, 24), lens(15, 76, 24));
+    } else {                                      // S22 and newer: three individual lenses
+      rear.append(lens(16, 18, 26), lens(16, 52, 26), lens(16, 86, 26), flash(52, 24));
+    }
+    rear.append(el("div", { className: "logo", textContent: "SAMSUNG" }));
+  } else if (info.brand === "pixel") {
+    const g = info.gen, pro = info.tier === "pro";
+    const bar = g <= 7 ? bump(0, "17%", "100%", "13%", "0", g === 6 ? "#111214" : "color-mix(in srgb, var(--frame) 85%, #fff)")   // 6/7: visor across the back
+      : g === 8 ? bump("5%", "16%", "90%", "13%", "999px", "#141518")                                                            // 8: rounded bar
+      : bump("12%", "15%", pro ? "66%" : "56%", "12%", "999px", "color-mix(in srgb, var(--back) 70%, #000)");                     // 9/10: floating pill
+    rear.append(bar);
+    const xs = pro ? ["22%", "42%", "62%"] : ["24%", "46%"];
+    for (const x of xs) rear.append(lens(x, "17.5%", 22));
+    rear.append(flash(pro ? "80%" : "70%", "19.5%"), el("div", { className: "logo", textContent: "G", style: "font-size:.9rem;letter-spacing:0;bottom:12%" }));
+  } else {                                        // Pear: a squarish camera bump and a pear on the back
+    rear.append(bump(10, 10, 58, 58, "16px"), lens(15, 15, 22), lens(40, 40, 22), flash(46, 18),
+      el("div", { className: "pear", innerHTML: '<svg viewBox="0 0 24 30" width="30" height="38"><path d="M12 6c-1-3 0-5 2-6-1 2-1 4 0 6 3 0 5 2 5 6 0 3 4 6 4 11 0 4-5 7-11 7S1 27 1 23c0-5 4-8 4-11 0-4 3-6 7-6z" fill="rgba(255,255,255,.55)"/></svg>' }));
   }
-  rear.append(el("div", { className: "logo", textContent: "SAMSUNG" }));
   p.append(front, rear);
   return p;
 }
@@ -610,23 +660,27 @@ addEventListener("keydown", (e) => { if (e.key === "Escape" && $("reveal").class
 
 /* ---------- frame generation (Lossless Scaling) ---------- */
 let ls = null, lsPreset = "balanced";
-const lsVals = () => ({ mode: $("ls-mode").value, multiplier: +$("ls-mult").value, target: +$("ls-target").value, flow: +$("ls-flow").value, perf: $("ls-perf").checked, capture: $("ls-cap").value });
+const lsVals = () => ({ mode: $("ls-mode").value, multiplier: +$("ls-mult").value, target: +$("ls-target").value, flow: +$("ls-flow").value, perf: $("ls-perf").checked, capture: $("ls-cap").value, scaling: $("ls-scale").value });
 function lsFill(p) {
   $("ls-mode").value = p.mode; $("ls-mult").value = p.multiplier; $("ls-target").value = p.target; $("ls-flow").value = p.flow;
-  $("ls-perf").checked = p.perf; $("ls-cap").value = p.capture; $("ls-flow-out").textContent = p.flow + "%";
+  $("ls-perf").checked = p.perf; $("ls-cap").value = p.capture; $("ls-scale").value = p.scaling || "OFF"; $("ls-flow-out").textContent = p.flow + "%";
 }
 function lsMark() { document.querySelectorAll(".preset").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === lsPreset));
   $("ls-note").textContent = lsPreset ? `${ls.presets[lsPreset].label} · GPU cost: ${ls.presets[lsPreset].cost}. ${ls.presets[lsPreset].note}` : "Custom settings."; }
 function lsRender() {
   const found = !!ls.exe;
   $("ls-dot").className = "dot " + (ls.running ? "warn" : found || ls.windows ? "ok" : "");
-  $("ls-state").textContent = !ls.windows ? "Windows only" : ls.running ? "Lossless Scaling is running" : found ? "Lossless Scaling found" : "Not found. Steam will be asked to start it.";
-  $("ls-exe-note").textContent = ls.exe || (ls.settings ? "" : "Open it once so it creates its settings, then close it.");
-  $("ls-pathrow").hidden = found;
+  $("ls-state").textContent = !ls.windows ? "Windows only" : ls.running ? "Lossless Scaling is running"
+    : found ? "Lossless Scaling found" : ls.steam ? "Not found here. Steam will be asked to start it." : "Not found. Paste where it is below.";
+  $("ls-exe-note").textContent = (ls.exe ? ls.exe + "  ·  starts directly, without Steam" : "") + (ls.settings ? "" : (ls.exe ? "\n" : "") + "Open it once so it creates its settings, then close it.");
+  if (!$("ls-path").value && ls.custom) $("ls-path").value = ls.custom;
+  const gpu = ls.gpus?.join(", ");
+  $("ls-gpu").textContent = (gpu ? `Your graphics: ${gpu}. ` : "") + `Suggested upscaler: ${ls.scaler === "NIS" ? "NVIDIA NIS" : "AMD FSR"} (only used when Lossless Scaling scales the window). `
+    + "DLSS isn't offered: it only works inside games built with it, so no outside app can apply it.";
   $("ls-profile").replaceChildren(...(ls.profiles.length ? ls.profiles : [{ i: 0, title: "Default" }]).map((p) => el("option", { value: p.i, textContent: p.title })));
   if (!$("ls-presets").children.length) {
     $("ls-presets").replaceChildren(...Object.entries(ls.presets).map(([k, p]) => {
-      const b = el("button", { className: "preset" + (k === "jensen" ? " max" : "") }, el("b", { textContent: p.label }), el("span", { textContent: p.cost + " GPU cost" }));
+      const b = el("button", { className: "preset" + (k === "jensen" ? " max" : "") }, el("b", { textContent: p.label }), el("span", { textContent: p.cost }));
       b.dataset.k = k; b.onclick = () => { lsPreset = k; lsFill(p); lsMark(); }; return b; }));
     $("ls-mult").replaceChildren(...[2, 3, 4, 5, 6, 8].map((n) => el("option", { value: n, textContent: n + "x" })));
     lsFill(ls.presets[lsPreset]);
@@ -640,7 +694,7 @@ async function lsPost(body, msg) {
   $("ls-msg").textContent = r.error || r.message; $("ls-msg").className = "hint" + (r.error ? " err" : ""); loadLs();
 }
 const lsBody = (extra) => ({ action: "apply", ...(lsPreset ? { preset: lsPreset } : {}), values: lsVals(), profile: +$("ls-profile").value, ...extra });
-document.addEventListener("input", (e) => { if (e.target.id?.startsWith("ls-") && e.target.id !== "ls-profile" && e.target.id !== "ls-path") { lsPreset = null; $("ls-flow-out").textContent = $("ls-flow").value + "%"; if (ls) lsMark(); } });
+document.addEventListener("input", (e) => { if (e.target.id?.startsWith("ls-") && !["ls-profile", "ls-path"].includes(e.target.id)) { lsPreset = null; $("ls-flow-out").textContent = $("ls-flow").value + "%"; if (ls) lsMark(); } });
 $("ls-apply").onclick = () => lsPost(lsBody({ launch: true }), "Applying…");
 $("ls-apply-only").onclick = () => lsPost(lsBody(), "Applying…");
 $("ls-launch").onclick = () => lsPost({ action: "launch" }, "Starting…");
@@ -686,6 +740,14 @@ function autoLoad(serial) {
   applyOptions(saved[serial].options, saved[serial].preset);
 }
 fetch("/api/devices").then((r) => r.json()).then((d) => { saved = d.devices; if (selected) autoLoad(selected); renderSaved(); });
+
+/* ---------- desktop shortcut, Android desktop mode ---------- */
+const post = (url, b) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }).then((r) => r.json());
+$("shortcut").onclick = async () => { const r = await post("/api/shortcut"); $("shortcut-msg").textContent = r.error || r.message; };
+for (const [id, on] of [["dm-on", true], ["dm-off", false]]) $(id).onclick = async () => {
+  $("dm-msg").textContent = "…"; const r = await post("/api/desktopmode", { serial: selected, on });
+  $("dm-msg").textContent = r.error || (on ? "On. Restart the phone, then start Desktop." : "Off. Restart the phone to finish.");
+};
 
 render();
 sync();

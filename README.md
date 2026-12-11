@@ -100,10 +100,28 @@ The **Frame gen** tab launches the Lossless Scaling you bought (found through St
 
 Lossless Scaling has no API, so Monolith edits its `Settings.xml`: Lossless Scaling must be closed, a backup is made first
 (*Undo last apply* restores it), and only the values it recognises in the chosen profile are changed. If the file doesn't look
-as expected, nothing is written and the message lists the elements it found. Monolith never bundles or touches `Lossless.dll`.
+as expected, nothing is written and the message lists the elements it found. Monolith never bundles or touches `Lossless.dll`. Steam isn't needed: Monolith starts `LosslessScaling.exe` directly, and you can
+paste its path if it's installed somewhere unusual.
+
+The **Upscaler** setting picks Lossless Scaling's scaler: AMD FSR (runs on any GPU) or NVIDIA NIS, with a suggestion based on
+your graphics card. DLSS isn't offered because it only works inside games built with it; no outside app can apply it.
 It has not been run against a real Lossless Scaling install yet, only against a file shaped like the one it expects.
+
+## Pixel and other phones without DeX
+
+Desktop mode works on any Android 10+ phone: Monolith makes a second screen on the phone and shows it in a window.
+On phones without DeX (Pixel, OnePlus, Motorola...), the Desktop tab offers **Turn on desktop mode**, which switches on
+Android's own desktop windowing over USB (the developer settings *force desktop mode*, *freeform windows* and *resizable
+activities*); restart the phone afterwards. No app has to be installed. It's most complete on Pixel 8 and newer with
+Android 16; older Android versions give resizable windows with a simpler home screen.
+
+## App icon and shortcut
+
+The first time `Monolith.exe` runs it adds itself to the desktop and Start menu (Appearance → *Add Monolith to desktop*
+does it again). Its windows use the Monolith icon.
 
 ## Phone model on connect
 
 Plugging in a Galaxy S21 or newer (S21/+/Ultra/FE through S25/+/Ultra/Edge/FE) plays a short 3D reveal of that phone, and the
-Device tab keeps it on show (drag to spin it). Other phones get a generic model.
+Device tab keeps it on show (drag to spin it). Pixel 6 to 10 (including a, Pro and Pro XL) get their own models; any other
+phone gets a "Pear" phone in its own colour.

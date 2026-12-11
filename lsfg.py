@@ -19,21 +19,25 @@ WINDOWS = sys.platform == "win32"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 # What each preset sets. flow = "Flow scale" %: how sharp the motion estimate is (more = better picture, heavier on the GPU).
-FIELDS = ("mode", "multiplier", "target", "flow", "perf", "capture")
+FIELDS = ("mode", "multiplier", "target", "flow", "perf", "capture", "scaling")
 PRESETS = {  # ordered from least to most demanding
-    "potato": dict(label="Potato", cost="Minimal", mode="FIXED", multiplier=2, target=60, flow=25, perf=True, capture="DXGI",
+    "potato": dict(label="Potato", cost="Minimal", mode="FIXED", multiplier=2, target=60, flow=25, perf=True, capture="DXGI", scaling="OFF",
                    note="Cheapest possible: lighter model, quarter motion detail. For weak or integrated GPUs."),
-    "performance": dict(label="Performance", cost="Very light", mode="FIXED", multiplier=2, target=60, flow=50, perf=True, capture="DXGI",
+    "performance": dict(label="Performance", cost="Very light", mode="FIXED", multiplier=2, target=60, flow=50, perf=True, capture="DXGI", scaling="OFF",
                         note="2x with the lighter model and half motion detail. Small artifacts, big saving."),
-    "balanced": dict(label="Balanced", cost="Light", mode="FIXED", multiplier=2, target=60, flow=75, perf=False, capture="WGC",
+    "balanced": dict(label="Balanced", cost="Light", mode="FIXED", multiplier=2, target=60, flow=75, perf=False, capture="WGC", scaling="OFF",
                      note="2x with slightly reduced motion detail. The one to leave on."),
-    "quality": dict(label="Quality", cost="Medium", mode="FIXED", multiplier=2, target=60, flow=100, perf=False, capture="WGC",
+    "quality": dict(label="Quality", cost="Medium", mode="FIXED", multiplier=2, target=60, flow=100, perf=False, capture="WGC", scaling="OFF",
                     note="2x at full motion detail. Cleanest picture; keep your GPU under ~90% busy."),
-    "jensen": dict(label="Jensen Huang", cost="Extreme", mode="FIXED", multiplier=4, target=60, flow=100, perf=False, capture="WGC",
+    "jensen": dict(label="Jensen Huang", cost="Extreme", mode="FIXED", multiplier=4, target=60, flow=100, perf=False, capture="WGC", scaling="OFF",
                    note="4x: three of every four frames are generated. Full detail, heaviest model. Needs a big GPU and "
                         "a steady base frame rate; the more you buy, the more you save."),
 }
 MODES = ("FIXED", "ADAPTIVE")
+# Upscalers Lossless Scaling offers. FSR = AMD FidelityFX (any GPU), NIS = NVIDIA Image Scaling. DLSS is not here on purpose:
+# it only works inside games built with it, so no outside program (Lossless Scaling included) can apply it.
+SCALERS = ("OFF", "LS1", "FSR", "NIS", "SGSR")
+KNOWN_SCALING = {"off", "none", "ls1", "fsr", "nis", "sgsr", "integer", "nearestneighbor", "xbr", "bcas", "anime4k", "sharpbilinear", "bicubic"}
 CAPTURES = ("DXGI", "WGC")
 
 
@@ -41,12 +45,13 @@ def clean(v):
     """Validated values for FIELDS (raises ValueError): the preset or custom settings coming from the page."""
     mode = str(v.get("mode", "FIXED")).upper()
     cap = str(v.get("capture", "DXGI")).upper()
-    if mode not in MODES or cap not in CAPTURES:
+    scaling = str(v.get("scaling", "OFF")).upper()
+    if mode not in MODES or cap not in CAPTURES or scaling not in SCALERS:
         raise ValueError("Unknown mode or capture method.")
     mult, target, flow = int(v.get("multiplier", 2)), int(v.get("target", 60)), int(v.get("flow", 100))
     if not (2 <= mult <= 20 and 10 <= target <= 480 and 10 <= flow <= 100):
         raise ValueError("A setting is out of range.")
-    return {"mode": mode, "multiplier": mult, "target": target, "flow": flow, "perf": bool(v.get("perf")), "capture": cap}
+    return {"mode": mode, "multiplier": mult, "target": target, "flow": flow, "perf": bool(v.get("perf")), "capture": cap, "scaling": scaling}
 
 
 # ---- where things are -----------------------------------------------------------------------------------------------
@@ -93,14 +98,20 @@ def steam_libraries():
 
 
 def find_exe(custom=None):
-    for p in [custom] if custom else []:
-        if p and Path(p).is_file():
-            return Path(p)
-    for lib in steam_libraries():
-        exe = lib / "steamapps" / "common" / "Lossless Scaling" / EXE_NAME
-        if exe.is_file():
-            return exe
+    """Your saved path first, then Steam libraries, then the usual places a copy without Steam ends up."""
+    if custom and valid_exe(custom):
+        return Path(custom)
+    places = [lib / "steamapps" / "common" / "Lossless Scaling" for lib in steam_libraries()]
+    places += [Path(os.environ[e]) / sub for e in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if os.environ.get(e)
+               for sub in ("Lossless Scaling", "Programs\\Lossless Scaling")]
+    for d in places:
+        if (d / EXE_NAME).is_file():
+            return d / EXE_NAME
     return None
+
+
+def has_steam():
+    return WINDOWS and any((r / "steam.exe").is_file() for r in steam_libraries())
 
 
 def valid_exe(path):
@@ -118,12 +129,39 @@ def is_running():
 
 
 def launch(exe=None):
+    """Start it directly from its exe (no Steam needed). Only if we can't find it and Steam is there, ask Steam."""
     if exe:
         subprocess.Popen([str(exe)], cwd=str(Path(exe).parent), creationflags=NO_WINDOW)
+    elif has_steam():
+        os.startfile(f"steam://rungameid/{STEAM_APP_ID}")
     elif WINDOWS:
-        os.startfile(f"steam://rungameid/{STEAM_APP_ID}")  # Steam starts it, wherever it is installed
+        raise RuntimeError(f"Couldn't find Lossless Scaling. Paste the path to {EXE_NAME} above.")
     else:
         raise RuntimeError("Lossless Scaling is a Windows program.")
+
+
+_gpus = None
+
+
+def gpus():
+    """Graphics card names, read once (to suggest FSR on AMD, NIS on NVIDIA)."""
+    global _gpus
+    if _gpus is None:
+        _gpus = []
+        if WINDOWS:
+            try:
+                out = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"],
+                                     capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW).stdout
+                _gpus = [l.strip() for l in out.splitlines() if l.strip()]
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    return _gpus
+
+
+def suggested_scaler(names):
+    joined = " ".join(names).lower()
+    return "NIS" if "nvidia" in joined or "geforce" in joined or "rtx" in joined else "FSR" if any(
+        k in joined for k in ("amd", "radeon")) else "FSR"   # FSR runs on any GPU, Intel included
 
 
 # ---- Settings.xml ---------------------------------------------------------------------------------------------------
@@ -166,7 +204,7 @@ def plan_changes(profile, v):
     changes, missing = [], []
     for field, names, words in (("mode", ("LSFG3Mode1", "LSFG3Mode"), ("mode",)), ("multiplier", ("LSFG3Multiplier",), ("multiplier",)),
                                 ("flow", ("LSFGFlowScale",), ("flow",)), ("target", (), ("target",)),
-                                ("perf", (), ("perform", "size")), ("capture", ("CaptureApi",), ())):
+                                ("perf", (), ("perform", "size")), ("capture", ("CaptureApi",), ()), ("scaling", ("ScalingType",), ())):
         el = _find(profile, names, words)
         old = (el.text or "").strip() if el is not None else None
         new = None
@@ -183,6 +221,10 @@ def plan_changes(profile, v):
                 new = _case(old, str(v["perf"]).lower()) if old.lower() == old else str(v["perf"])
             elif field == "capture" and old.upper() in CAPTURES:
                 new = _case(old, v["capture"])
+            elif field == "scaling" and old.lower() in KNOWN_SCALING:
+                want = v["scaling"]
+                # LS1/FSR/NIS are written as acronyms; "off" keeps the file's own spelling if it has one (guessed "Off" otherwise)
+                new = (old if old.lower() in ("off", "none") else "Off") if want == "OFF" else want
         if new is None:
             missing.append(field)
         elif new != old:
@@ -253,7 +295,9 @@ def status():
     cfg = load_config()
     exe = find_exe(cfg.get("exe"))
     sp = settings_path()
-    info = {"presets": PRESETS, "exe": str(exe) if exe else "", "windows": WINDOWS, "running": is_running(),
+    g = gpus()
+    info = {"presets": PRESETS, "exe": str(exe) if exe else "", "windows": WINDOWS, "running": is_running(), "steam": has_steam(),
+            "gpus": g, "scaler": suggested_scaler(g), "custom": cfg.get("exe", ""),
             "settings": bool(sp and sp.is_file()), "profiles": [], "error": ""}
     if info["settings"]:
         try:

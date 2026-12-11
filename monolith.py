@@ -26,6 +26,7 @@ ASSETS = Path(getattr(sys, "_MEIPASS", HERE))
 PAGE = (ASSETS / "monolith.html").read_bytes()  # read once, not per request
 VIEW = (ASSETS / "view.html").read_bytes()
 CAPTURE = (ASSETS / "capture.html").read_bytes()
+ICON = (ASSETS / "icon.png").read_bytes()
 PORT = 47831
 IDLE_EXIT = 20  # seconds with no page open and nothing streaming before Monolith quits
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flashes on Windows
@@ -275,6 +276,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, PAGE, "text/html; charset=utf-8")
         elif url.path == "/view":
             self.send(200, VIEW, "text/html; charset=utf-8")
+        elif url.path in ("/icon.png", "/favicon.ico"):
+            self.send(200, ICON, "image/png")
         elif url.path == "/capture":
             self.send(200, CAPTURE, "text/html; charset=utf-8")
         elif url.path == "/ws":
@@ -379,6 +382,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/capture":  # HDMI capture card: no phone connection needed, the PC just reads the card
                 app_window(f"http://{self.headers['Host']}/capture", "1280,760")
                 return self.send(200, {"ok": True})
+            if self.path == "/api/shortcut":
+                return self.send(200, {"ok": True, "message": make_shortcut()})
             if self.path == "/api/devices":
                 return self.send(200, devices_action(body))
             if self.path == "/api/lsfg":
@@ -392,6 +397,14 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("adb or the phone-side server is missing.")
                 url = f"http://{self.headers['Host']}/view?" + urlencode({**body, "serial": serial})
                 app_window(url, "1280,760" if opts["mode"] == "desktop" else "520,900")
+            elif self.path == "/api/desktopmode":  # Android's own desktop mode, for phones without DeX (Pixel and others)
+                on = "1" if body.get("on") else "0"
+                cmd = (f"settings put global force_desktop_mode_on_external_displays {on}; "
+                       f"settings put global enable_freeform_support {on}; settings put global force_resizable_activities {on}")
+                r = subprocess.run([find_tool("adb") or "adb", "-s", serial, "shell", cmd], capture_output=True, text=True,
+                                   timeout=10, creationflags=NO_WINDOW)
+                if r.returncode:
+                    raise ValueError("The phone refused: " + (r.stderr or r.stdout).strip())
             elif self.path == "/api/stop":
                 HUB.stop(serial)
             else:
@@ -439,6 +452,34 @@ def devices_action(body):
     return {"ok": True, "devices": data}
 
 
+def make_shortcut():
+    """Desktop and Start-menu shortcuts to Monolith.exe, with its icon (Windows, packaged app only)."""
+    if not (FROZEN and sys.platform == "win32"):
+        raise ValueError("Shortcuts are made by the Windows app (Monolith.exe).")
+    exe = sys.executable.replace("'", "''")
+    ps = ("$w = New-Object -ComObject WScript.Shell; foreach ($f in 'Desktop', 'Programs') {"
+          " $s = $w.CreateShortcut((Join-Path ([Environment]::GetFolderPath($f)) 'Monolith.lnk'));"
+          f" $s.TargetPath = '{exe}'; $s.WorkingDirectory = (Split-Path '{exe}'); $s.IconLocation = '{exe},0';"
+          " $s.Description = 'Monolith: your phone on your PC'; $s.Save() }")
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], capture_output=True, text=True,
+                       timeout=20, creationflags=NO_WINDOW)
+    if r.returncode:
+        raise ValueError("Couldn't make the shortcut: " + (r.stderr or r.stdout).strip()[:300])
+    return "Added Monolith to your desktop and Start menu."
+
+
+def first_run():
+    """The first time the packaged app starts, put it on the desktop (once; deleting the shortcut is respected)."""
+    flag = lsfg.config_file().with_name("installed")
+    if FROZEN and sys.platform == "win32" and not flag.exists():
+        try:
+            make_shortcut()
+            flag.parent.mkdir(parents=True, exist_ok=True)
+            flag.write_text("1")
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            pass
+
+
 def quit_when_idle(server):
     """The exe has no window to close: quit once the page is closed and nothing is streaming."""
     while True:
@@ -455,6 +496,7 @@ def main():
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # localhost only
     server.daemon_threads = True  # a connected viewer must not keep the process alive on exit
     threading.Thread(target=quit_when_idle, args=(server,), daemon=True).start()
+    threading.Thread(target=first_run, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     print(f"Monolith running at {url}  (Ctrl+C to quit)", flush=True)
     app_window(url, "1100,760")

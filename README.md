@@ -4,8 +4,10 @@ Your Android phone's desktop, in its own window on your PC. It replaces Samsung'
 
 - **Desktop:** a separate Android desktop that resizes with the window, like a monitor. Your phone stays usable.
 - **Mirror:** shows the phone's screen and turns the phone's display off to save battery.
-- **Audio:** the phone's sound plays on your PC (Android 11 or newer) and is muted on the phone. You can switch it off
-  in the panel or mute it from the viewer.
+- **Audio:** the phone's sound plays on your PC and is muted on the phone. Android 12 or newer works as is. On
+  Android 11, unlock the phone before you start. Android 10 or older can't share audio, and video still works.
+  Switch it off in the panel, or mute it from the viewer. If sound is off, click once inside the window: browsers
+  require a click before they play sound, and the window shows a prompt when it's waiting for one.
 - **Device:** reads your phone's specs once when it connects.
 - **Appearance:** pick an accent color.
 

@@ -86,6 +86,55 @@ def resize_display(w, h):
     return struct.pack(">BHH", 21, w, h)
 
 
+# ---- virtual HID devices (UHID): a real Android mouse and gamepad ----------------------------------------------------
+# Descriptors are copied byte for byte from scrcpy v5.0.1 (hid_mouse.c / hid_gamepad.c).
+HID_MOUSE, HID_PAD = 2, 3
+MOUSE_DESC = bytes.fromhex(
+    "05010902a1010901a1000509190129051500250195057501810295017503810105010930093109381581257f750895038106050c0a38021581257f750895018106c0c0")
+PAD_DESC = bytes.fromhex(
+    "05010905a101a10005010930093109330934150027ffff0000751095048102050109320935150026ff7f751095028102050919012910150025019510750181020501093915012508750495018142c0c0")
+
+
+def uhid_create(hid_id, desc, name=b"", vendor=0, product=0):
+    return struct.pack(">BHHHB", 12, hid_id, vendor, product, len(name)) + name + struct.pack(">H", len(desc)) + desc
+
+
+def uhid_input(hid_id, data):
+    return struct.pack(">BHH", 13, hid_id, len(data)) + data
+
+
+def uhid_destroy(hid_id):
+    return struct.pack(">BH", 14, hid_id)
+
+
+def mouse_reports(buttons, dx, dy, wheel=0, hpan=0):
+    """5-byte mouse reports; a move bigger than a signed byte is split, so no motion is lost."""
+    out = []
+    buttons &= 0x1F
+    while True:
+        sx, sy = max(-127, min(127, dx)), max(-127, min(127, dy))
+        out.append(struct.pack("<Bbbbb", buttons, sx, sy, max(-127, min(127, wheel)), max(-127, min(127, hpan))))
+        dx, dy, wheel, hpan = dx - sx, dy - sy, 0, 0
+        if not (dx or dy):
+            return out
+
+
+# standard Gamepad API buttons (PS5: cross, circle, square, triangle, L1, R1, ..., share, options, L3, R3, d-pad, PS)
+# -> bits of scrcpy's 16-bit button field (an Xbox 360 pad layout, which every Android game understands)
+PAD_BITS = {0: 0x1, 1: 0x2, 2: 0x8, 3: 0x10, 4: 0x40, 5: 0x80, 8: 0x400, 9: 0x800, 10: 0x2000, 11: 0x4000, 16: 0x1000}
+HAT = {(0, 1): 1, (1, 1): 2, (1, 0): 3, (1, -1): 4, (0, -1): 5, (-1, -1): 6, (-1, 0): 7, (-1, 1): 8}  # (x, up) -> position
+
+
+def pad_report(axes, lt, rt, mask):
+    """15-byte gamepad report. axes = lx, ly, rx, ry in -1..1; triggers 0..1; mask = Gamepad API buttons 0..16."""
+    ax = [max(0, min(65535, int(max(-1.0, min(1.0, float(a))) * 32767) + 0x8000)) for a in axes]
+    trig = [max(0, min(32767, int(max(0.0, min(1.0, float(t))) * 32767))) for t in (lt, rt)]
+    bits = sum(v for k, v in PAD_BITS.items() if mask >> k & 1)
+    x = (mask >> 15 & 1) - (mask >> 14 & 1)
+    y = (mask >> 12 & 1) - (mask >> 13 & 1)
+    return struct.pack("<HHHHHHHB", *ax, *trig, bits, HAT.get((x, y), 0))
+
+
 # ---- server launch options -------------------------------------------------------------------------------------
 def server_args(opts, scid):
     """Validated launch options -> `key=value` args for the phone-side server."""
@@ -135,6 +184,7 @@ class Stream:
         self.proc = self.listener = self.video = self.audio = self.ctl = None
         self.screen_off = False
         self.clip_seq = 0
+        self.hids = set()  # virtual HID devices (mouse, gamepad) created on the phone so far
 
     # -- startup ------------------------------------------------------------------------------------------------
     def start(self):
@@ -313,7 +363,7 @@ class Stream:
         try:
             codec = struct.unpack(">I", recv_exact(self.audio, 4))[0]
             if codec != OPUS:  # 0: the phone could not capture audio (e.g. Android 10 or older), 1: error
-                self.send(json.dumps({"k": "audio", "on": False, "why": "This phone can't share its audio (needs Android 11+)."
+                self.send(json.dumps({"k": "audio", "on": False, "why": "This phone can't share its audio: that needs Android 11 or newer (on Android 11, unlock the phone before starting)."
                                       if codec == 0 else "The phone could not start audio capture."}))
                 return
             self.send(json.dumps({"k": "audio", "on": True}))
@@ -369,8 +419,24 @@ class Stream:
                 self.ctl_send(resize_display(max(2, min(int(m["w"]), 4096)) & ~1, max(2, min(int(m["h"]), 4096)) & ~1))
             elif t == "sync":
                 self.catch_up()
+            elif t == "m":  # game mouse: relative motion from the browser's pointer lock -> a real Android mouse
+                self._hid(HID_MOUSE, MOUSE_DESC, b"Monolith Mouse")
+                for r in mouse_reports(int(m.get("b", 0)), int(m.get("x", 0)), int(m.get("y", 0)),
+                                       int(m.get("w", 0)), int(m.get("h", 0))):
+                    self.ctl_send(uhid_input(HID_MOUSE, r))
+            elif t == "g":  # gamepad state (Gamepad API) -> a virtual Xbox-style pad
+                self._hid(HID_PAD, PAD_DESC, b"Microsoft X-Box 360 Pad", 0x045E, 0x028E)
+                a = m["a"]
+                self.ctl_send(uhid_input(HID_PAD, pad_report(a[:4] + [0] * (4 - len(a[:4])), float(m.get("l", 0)),
+                                                             float(m.get("r", 0)), int(m.get("b", 0)))))
         except (KeyError, TypeError, ValueError):
             pass  # a malformed message from the page must never take the stream down
+
+    def _hid(self, hid_id, desc, name, vendor=0, product=0):
+        """Create the virtual device the first time it is used (a phone with none attached never sees it)."""
+        if hid_id not in self.hids:
+            self.hids.add(hid_id)
+            self.ctl_send(uhid_create(hid_id, desc, name, vendor, product))
 
     # -- shutdown -----------------------------------------------------------------------------------------------
     def _ended(self, why):
@@ -381,6 +447,9 @@ class Stream:
 
     def stop(self):
         was_alive, self.alive = self.alive, False
+        if was_alive:
+            for hid_id in sorted(self.hids):
+                self.ctl_send(uhid_destroy(hid_id))
         if was_alive and self.screen_off:
             self.ctl_send(display_power(True))
         with self.cond:

@@ -198,7 +198,7 @@ class LosslessScaling(unittest.TestCase):
 
     XML = ("\ufeff<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Settings>\n  <Hotkey>S</Hotkey>\n  <GameProfiles>\n"
            "    <Profile>\n      <Title>Default</Title>\n      <LSFG3Mode1>FIXED</LSFG3Mode1>\n      <LSFG3Multiplier>2</LSFG3Multiplier>\n"
-           "      <LSFGFlowScale>0.85</LSFGFlowScale>\n      <LSFGPerformance>false</LSFGPerformance>\n      <CaptureApi>DXGI</CaptureApi>\n    </Profile>\n"
+           "      <LSFGFlowScale>0.85</LSFGFlowScale>\n      <LSFGPerformance>false</LSFGPerformance>\n      <CaptureApi>DXGI</CaptureApi>\n      <ScalingType>Off</ScalingType>\n    </Profile>\n"
            "    <Profile>\n      <Title>Other</Title>\n      <LSFG3Mode1>FIXED</LSFG3Mode1>\n      <LSFG3Multiplier>3</LSFG3Multiplier>\n"
            "      <LSFGFlowScale>0.5</LSFGFlowScale>\n    </Profile>\n  </GameProfiles>\n</Settings>\n")
 
@@ -243,6 +243,24 @@ class LosslessScaling(unittest.TestCase):
         self.assertEqual(len(list(self.dir.glob("Settings.xml.monolith-*.bak"))), 1)
         self.assertEqual(self.lsfg.restore(self.f).startswith("Settings.xml.monolith-"), True)
         self.assertEqual(self.f.read_bytes().decode("utf-8"), self.XML)    # restored exactly
+
+    def test_upscaler_written_and_suggested_per_gpu(self):
+        v = self.lsfg.clean({**self.lsfg.PRESETS["balanced"], "scaling": "fsr"})
+        self.lsfg.apply(self.f, v, 0)
+        self.assertIn("<ScalingType>FSR</ScalingType>", self.f.read_text(encoding="utf-8-sig"))
+        self.lsfg.apply(self.f, self.lsfg.clean(self.lsfg.PRESETS["balanced"]), 0)       # back to off, in the file's spelling
+        self.assertIn("<ScalingType>Off</ScalingType>", self.f.read_text(encoding="utf-8-sig"))
+        with self.assertRaises(ValueError):
+            self.lsfg.clean({"scaling": "DLSS"})                                           # not something LS can do
+        self.assertEqual(self.lsfg.suggested_scaler(["NVIDIA GeForce RTX 4070"]), "NIS")
+        self.assertEqual(self.lsfg.suggested_scaler(["AMD Radeon RX 7800 XT"]), "FSR")
+        self.assertEqual(self.lsfg.suggested_scaler(["Intel(R) UHD Graphics"]), "FSR")
+
+    def test_saved_path_wins_and_no_steam_is_needed(self):
+        exe = self.dir / "LosslessScaling.exe"
+        exe.write_bytes(b"")
+        self.assertEqual(self.lsfg.find_exe(str(exe)), exe)
+        self.assertIsNone(self.lsfg.find_exe(str(self.dir / "other.exe")) if not (self.dir / "other.exe").exists() else None)
 
     def test_second_profile_and_missing_optional_fields(self):
         out = self.lsfg.apply(self.f, self.lsfg.clean(self.lsfg.PRESETS["potato"]), 1)

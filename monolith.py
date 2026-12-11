@@ -24,6 +24,7 @@ HERE = Path(sys.executable if FROZEN else __file__).resolve().parent  # where sc
 ASSETS = Path(getattr(sys, "_MEIPASS", HERE))
 PAGE = (ASSETS / "monolith.html").read_bytes()  # read once, not per request
 VIEW = (ASSETS / "view.html").read_bytes()
+CAPTURE = (ASSETS / "capture.html").read_bytes()
 PORT = 47831
 IDLE_EXIT = 20  # seconds with no page open and nothing streaming before Monolith quits
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flashes on Windows
@@ -273,6 +274,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, PAGE, "text/html; charset=utf-8")
         elif url.path == "/view":
             self.send(200, VIEW, "text/html; charset=utf-8")
+        elif url.path == "/capture":
+            self.send(200, CAPTURE, "text/html; charset=utf-8")
         elif url.path == "/ws":
             self.serve_stream(parse_qs(url.query))
         elif url.path == "/api/state":
@@ -337,6 +340,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "forbidden"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if self.path == "/api/capture":  # HDMI capture card: no phone connection needed, the PC just reads the card
+                app_window(f"http://{self.headers['Host']}/capture", "1280,760")
+                return self.send(200, {"ok": True})
             serial = body.get("serial")
             if HUB.devices.get(serial, {}).get("state") != "device":
                 raise ValueError("Phone not connected, or USB debugging not allowed on it yet.")

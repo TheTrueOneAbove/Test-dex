@@ -273,7 +273,7 @@ function pointer(action, c, e) {
 }
 
 cv.addEventListener("pointerdown", (e) => {
-  if (gameMode) { if (!locked()) cv.requestPointerLock(); return; }
+  if (gameMode) { if (!locked()) lockCursor(); return; }
   cv.focus(); cv.setPointerCapture(e.pointerId);
   if (e.pointerType === "mouse" && !desktop && e.button !== 0) {   // mirror: right click = Back, middle = Home
     send({ t: "nav", k: e.button === 2 ? "back" : "home" }); return;
@@ -304,20 +304,24 @@ cv.addEventListener("wheel", (e) => {
 // Minecraft launchers (Zalith, Pojav...) ignore touch-style cursors but understand a mouse. Esc releases the cursor; click to take it back.
 let gameMode = false, gb = 0, wheelAcc = 0;
 const locked = () => document.pointerLockElement === cv;
+// raw movement (no Windows pointer acceleration), which is what a game expects; plain lock if the browser refuses
+const lockCursor = () => { const r = cv.requestPointerLock?.({ unadjustedMovement: true }); r?.catch?.(() => cv.requestPointerLock()); };
+let mdx = 0, mdy = 0;                       // motion is summed and sent once per frame, not once per 1000 Hz mouse event
+(function mouseLoop() { if (mdx || mdy) { send({ t: "m", x: mdx, y: mdy, b: gb }); mdx = mdy = 0; } requestAnimationFrame(mouseLoop); })();
 function setGame(on) {
   gameMode = on; $("b-mouse").setAttribute("aria-pressed", on);
-  if (on) cv.requestPointerLock?.(); else { document.exitPointerLock?.(); if (gb) { gb = 0; send({ t: "m", x: 0, y: 0, b: 0 }); } }
+  if (on) lockCursor(); else { document.exitPointerLock?.(); if (gb) { gb = 0; send({ t: "m", x: 0, y: 0, b: 0 }); } }
 }
 $("b-mouse").onclick = () => setGame(!gameMode);
 document.addEventListener("pointerlockchange", () => {
   $("b-mouse").classList.toggle("on", locked());
   if (!locked() && gb) { gb = 0; send({ t: "m", x: 0, y: 0, b: 0 }); }   // never leave a button held on the phone
 });
-document.addEventListener("mousemove", (e) => { if (locked() && (e.movementX || e.movementY)) send({ t: "m", x: e.movementX, y: e.movementY, b: gb }); });
+document.addEventListener("mousemove", (e) => { if (locked()) { mdx += e.movementX; mdy += e.movementY; } });
 for (const [ev, down] of [["mousedown", 1], ["mouseup", 0]]) {
   document.addEventListener(ev, (e) => {
     if (!locked()) return;
-    e.preventDefault(); gb = e.buttons & 31; send({ t: "m", x: 0, y: 0, b: gb });
+    e.preventDefault(); gb = e.buttons & 31; send({ t: "m", x: mdx, y: mdy, b: gb }); mdx = mdy = 0;   // motion first, then the click
   });
 }
 

@@ -205,6 +205,12 @@
         <button class="primary" id="go" disabled>Start</button>
         <span class="msg" id="msg" role="status" aria-live="polite"></span>
       </div>
+      <details id="hdmi">
+        <summary>HDMI capture card (no streaming, full 60 fps)</summary>
+        <p class="lede">Phone's USB-C → HDMI adapter → a USB capture card in this PC. The card's picture is shown here
+          untouched: nothing is encoded on the phone. Needs a phone that can output video over USB-C (Galaxy S/Note/Tab do).</p>
+        <button id="cap">Open capture viewer</button>
+      </details>
     </section>
 
     <!-- Device specs -->
@@ -350,6 +356,8 @@ $("go").onclick = async () => {
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
   say(r.error || (running ? "Stopped." : "Opened in its own window. Close it or press Stop to end."), !!r.error);
 };
+
+$("cap").onclick = () => fetch("/api/capture", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 
 render();
 sync();

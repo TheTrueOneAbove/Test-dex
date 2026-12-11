@@ -24,8 +24,9 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 H264, OPUS = 0x68323634, 0x6F707573
 CONFIG, KEYFRAME, PTS_MASK = 1 << 62, 1 << 61, (1 << 61) - 1
-LAG_MS = 120       # behind the phone's clock by more than this -> catch up
-LAG_PACKETS = 3    # ...for this many packets in a row (ignores a single USB hiccup)
+LAG_MS = 250       # behind the phone's clock by more than this...
+LAG_HOLD = 0.6     # ...for this long (a game loading, one slow encode, a USB hiccup are not lag that builds up)
+LAG_COOLDOWN = 3.0 # at most one lag-triggered reset per this many seconds: every reset costs a big keyframe
 MAX_BACKLOG = 8    # frames waiting for the viewer before we give up on them
 RESET_EVERY = 0.5  # seconds between keyframe requests while waiting for one
 
@@ -178,7 +179,7 @@ class Stream:
         self.q = deque()
         self.ctl_lock = threading.Lock()
         self.config = b""
-        self.dropping, self.lagging, self.lag_ms, self.last_reset = False, 0, 0.0, 0.0
+        self.dropping, self.lag_since, self.lag_ms, self.last_reset, self.last_catch = False, None, 0.0, 0.0, 0.0
         self.frames = self.nbytes = self.dropped = 0
         self.mins = deque(maxlen=6)  # per-second minimum of (arrival - capture time): the "healthy" baseline
         self.proc = self.listener = self.video = self.audio = self.ctl = None
@@ -284,10 +285,13 @@ class Stream:
     def _packet(self, key, pts, data):
         now = time.monotonic()
         self.lag_ms = self._lag(now, pts)
-        self.lagging = self.lagging + 1 if self.lag_ms > LAG_MS and not key else 0
-        if self.lagging >= LAG_PACKETS:
-            self.lagging = 0
-            self.catch_up()
+        if self.lag_ms > LAG_MS and not key:
+            self.lag_since = self.lag_since or now
+            if now - self.lag_since >= LAG_HOLD and now - self.last_catch >= LAG_COOLDOWN:
+                self.lag_since = None
+                self.catch_up()
+        elif self.lag_ms <= LAG_MS:
+            self.lag_since = None
         with self.cond:
             self.frames += 1
             self.nbytes += len(data)
@@ -314,6 +318,7 @@ class Stream:
         with self.cond:
             self._flush()
             self.dropping = True
+            self.last_catch = time.monotonic()
             self.mins.clear()  # re-learn the baseline from fresh frames, so one bad reading cannot cause reset loops
             self._request_keyframe(time.monotonic())
 

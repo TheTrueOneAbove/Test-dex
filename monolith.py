@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
+import lsfg
 import ws
 from stream import Stream
 
@@ -278,6 +279,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, CAPTURE, "text/html; charset=utf-8")
         elif url.path == "/ws":
             self.serve_stream(parse_qs(url.query))
+        elif url.path == "/api/lsfg":
+            self.send(200, lsfg.status())
         elif url.path == "/api/state":
             since = parse_qs(url.query).get("since", ["-1"])[0]
             with HUB.cond:
@@ -335,6 +338,37 @@ class Handler(BaseHTTPRequestHandler):
             sock.close()
             HUB.detach(serial, stream)
 
+    def lsfg_action(self, body):
+        """Lossless Scaling: launch it, choose its exe, apply a preset/custom settings to Settings.xml, restore the backup."""
+        act, cfg = body.get("action"), lsfg.load_config()
+        if act == "setpath":
+            path = str(body.get("path", "")).strip().strip('"')
+            if not lsfg.valid_exe(path):
+                raise ValueError(f"That isn't {lsfg.EXE_NAME}.")
+            lsfg.save_config({**cfg, "exe": path})
+            return {"ok": True, "message": "Saved."}
+        if act in ("apply", "launch"):
+            done = []
+            if act == "apply":
+                values = lsfg.clean(lsfg.PRESETS[body["preset"]] if body.get("preset") in lsfg.PRESETS else body.get("values", {}))
+                sp = lsfg.settings_path()
+                if not (sp and sp.is_file()):
+                    raise ValueError("Settings.xml not found. Open Lossless Scaling once so it creates it, then close it.")
+                try:
+                    done = lsfg.apply(sp, values, int(body.get("profile", 0)))
+                except RuntimeError as e:
+                    raise ValueError(str(e))
+            if act == "launch" or body.get("launch"):
+                lsfg.launch(lsfg.find_exe(cfg.get("exe")))
+                done.append("Lossless Scaling started.")
+            return {"ok": True, "message": "\n".join(done)}
+        if act == "restore":
+            try:
+                return {"ok": True, "message": "Restored " + lsfg.restore(lsfg.settings_path())}
+            except RuntimeError as e:
+                raise ValueError(str(e))
+        raise ValueError("Unknown action.")
+
     def do_POST(self):
         if not self.same_origin():
             return self.send(403, {"error": "forbidden"})
@@ -343,6 +377,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/capture":  # HDMI capture card: no phone connection needed, the PC just reads the card
                 app_window(f"http://{self.headers['Host']}/capture", "1280,760")
                 return self.send(200, {"ok": True})
+            if self.path == "/api/lsfg":
+                return self.send(200, self.lsfg_action(body))
             serial = body.get("serial")
             if HUB.devices.get(serial, {}).get("state") != "device":
                 raise ValueError("Phone not connected, or USB debugging not allowed on it yet.")
@@ -357,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self.send(404, {"error": "not found"})
             self.send(200, {"ok": True})
-        except (ValueError, KeyError, json.JSONDecodeError, OSError) as e:
+        except (ValueError, KeyError, json.JSONDecodeError, OSError, RuntimeError) as e:
             self.send(400, {"error": str(e)})
 
 

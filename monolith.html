@@ -93,7 +93,7 @@
   .primary:disabled { opacity: .35; cursor: default; }
   button:not(:disabled):active { transform: scale(.97); } /* feedback on press */
   .msg { font-size: .875rem; color: var(--muted); white-space: pre-wrap; }
-  .msg.err { color: var(--bad); }
+  .msg.err, .hint.err { color: var(--bad); }
 
   .empty { padding: 1.5rem; color: var(--muted); font-size: .875rem; }
   .empty b { display: block; color: var(--ink); font-weight: 550; margin-bottom: .35rem; font-size: .9375rem; }
@@ -136,6 +136,89 @@
     button:active { transform: none !important; }
   }
   @media (prefers-contrast: more) { :root { --line: #555; --line-2: #888; --muted: #c7c7cc; --faint: #aeaeb2; } }
+
+  /* ---- polish: motion, depth, ambient light ---- */
+  :root { --spring: cubic-bezier(.2, .9, .25, 1.15); --ease: cubic-bezier(.16, 1, .3, 1); }
+  body::before { content: ""; position: fixed; inset: -20% -10% auto auto; width: 60vw; height: 60vh; pointer-events: none; z-index: 0;
+                 background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 16%, transparent), transparent); filter: blur(30px);
+                 transition: background .6s ease; }
+  .app { position: relative; z-index: 1; }
+  .page:not([hidden]) { animation: pageIn .45s var(--ease) both; }
+  @keyframes pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .tab { position: relative; transition: background-color .2s ease, color .2s ease, transform .15s var(--spring); }
+  .tab:active { transform: scale(.97); }
+  .tab[aria-selected="true"]::before { content: ""; position: absolute; left: -.75rem; top: 25%; bottom: 25%; width: 3px; border-radius: 2px;
+                                       background: var(--accent); animation: bar .35s var(--spring) both; }
+  @keyframes bar { from { transform: scaleY(0); } to { transform: none; } }
+  button { transition: transform .15s var(--spring), background-color .2s ease, border-color .2s ease, box-shadow .25s ease, opacity .2s ease; }
+  button:active:not(:disabled) { transform: scale(.97); }
+  .card, .device, .preset { transition: transform .25s var(--ease), border-color .2s ease, box-shadow .3s ease, background-color .2s ease; }
+  .card:hover { border-color: var(--line-2); }
+  button.primary { box-shadow: 0 6px 24px -8px var(--accent); }
+  button.primary:hover:not(:disabled) { box-shadow: 0 8px 30px -6px var(--accent); transform: translateY(-1px); }
+  main { scroll-behavior: smooth; }
+
+  /* ---- 3D phone ---- */
+  .stage { perspective: 1100px; display: grid; place-items: center; }
+  .phone { --w: 132px; --h: 280px; --t: 13px; --r: 24px; --frame: #8d8a85; --back: #6f6c68; position: relative; width: var(--w); height: var(--h);
+           transform-style: preserve-3d; will-change: transform; }
+  .phone.ultra { --r: 11px; --w: 136px; --h: 290px; }
+  .phone .slice, .phone .face { position: absolute; inset: 0; border-radius: var(--r); }
+  .phone .slice { background: linear-gradient(90deg, color-mix(in srgb, var(--frame) 70%, #000), var(--frame), color-mix(in srgb, var(--frame) 70%, #000)); }
+  .phone .face { backface-visibility: hidden; overflow: hidden; }
+  .phone .front { background: #050505; transform: translateZ(calc(var(--t) / 2 + .5px)); padding: 5px; }
+  .phone .screen { position: relative; width: 100%; height: 100%; border-radius: calc(var(--r) - 5px); overflow: hidden;
+                   background: radial-gradient(120% 70% at 30% 0%, color-mix(in srgb, var(--accent) 80%, #fff 0%), transparent 70%),
+                               radial-gradient(90% 60% at 90% 100%, color-mix(in srgb, var(--accent) 45%, #7b5cff), transparent 70%), #05060a; }
+  .phone .screen::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.22), transparent 40%); }
+  .phone .hole { position: absolute; top: 7px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #000; z-index: 2; }
+  .phone .clock { position: absolute; top: 22%; width: 100%; text-align: center; font-weight: 300; font-size: 2.1rem; letter-spacing: -.03em; z-index: 1; }
+  .phone .clock small { display: block; font-size: .62rem; letter-spacing: 0; opacity: .8; margin-top: .1rem; }
+  .phone .rear { background: linear-gradient(160deg, color-mix(in srgb, var(--back) 80%, #fff), var(--back) 55%, color-mix(in srgb, var(--back) 60%, #000));
+                 transform: translateZ(calc(var(--t) / -2 - .5px)) rotateY(180deg); }
+  .phone .rear::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.28), transparent 38%); }
+  .phone .lens { position: absolute; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a5a78, #0b0c10 60%); box-shadow: 0 0 0 3px #1a1a1d, 0 0 0 4.5px rgba(255,255,255,.16); }
+  .phone .flash { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #f5efe0; box-shadow: 0 0 0 2px #1a1a1d; }
+  .phone .housing { position: absolute; background: color-mix(in srgb, var(--back) 70%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.35) inset; }
+  .phone .key { position: absolute; width: var(--t); border-radius: 2px; background: color-mix(in srgb, var(--frame) 85%, #000);
+                transform-origin: left center; transform: translateX(var(--w)) rotateY(90deg); }
+  .phone .logo { position: absolute; bottom: 14%; width: 100%; text-align: center; font-size: .55rem; letter-spacing: .3em; color: rgba(255,255,255,.55); }
+  .phone-shadow { width: 120px; height: 18px; margin-top: 1.1rem; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.65), transparent); filter: blur(4px); }
+
+  /* cinematic reveal */
+  .reveal { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 1.4rem;
+            background: radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--accent) 24%, rgba(0,0,0,.5)), rgba(0,0,0,.92));
+            backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); opacity: 0; pointer-events: none; }
+  .reveal.on { pointer-events: auto; }
+  .reveal .phone { --w: 168px; --h: 356px; --t: 16px; --r: 30px; }
+  .reveal.on .stage { transform: scale(1.12); }
+  .reveal h2 { margin: 0; text-transform: none; letter-spacing: -.02em; font-size: 1.9rem; font-weight: 650; color: var(--ink); text-align: center; }
+  .reveal p { margin: -.9rem 0 0; color: var(--muted); text-align: center; }
+  .reveal .meta { opacity: 0; transform: translateY(14px); }
+
+  /* device hero */
+  .hero { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2rem; }
+  .hero .stage { min-width: 12rem; cursor: grab; touch-action: none; } .hero .stage:active { cursor: grabbing; }
+
+  /* frame gen */
+  .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.2rem, 1fr)); gap: .6rem; }
+  .preset { text-align: left; padding: .8rem .9rem; border-radius: .75rem; background: var(--panel); border: 1px solid var(--line); cursor: pointer; }
+  .preset:hover { border-color: var(--line-2); transform: translateY(-2px); }
+  .preset[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset, 0 8px 26px -14px var(--accent); }
+  .preset b { display: block; font-weight: 600; } .preset span { font-size: .75rem; color: var(--muted); }
+  .preset.max b { background: linear-gradient(90deg, #76b900, #b6f24a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .fields.three { grid-template-columns: repeat(3, 1fr); }
+  input[type=number] { width: 100%; padding: .55rem .7rem; border-radius: .5rem; border: 1px solid var(--line-2); background: var(--raised); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .hint { font-size: .8125rem; color: var(--muted); margin: .6rem 0 0; white-space: pre-line; }
+  .row-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: 1.25rem; }
+  .ghost { padding: .6rem 1rem; border-radius: .55rem; border: 1px solid var(--line-2); background: none; cursor: pointer; }
+  .ghost:hover { background: var(--raised); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .page:not([hidden]), .tab[aria-selected="true"]::before { animation: none; } * { transition-duration: .01ms !important; }
+  }
+  @media (prefers-reduced-transparency: reduce) { .reveal { backdrop-filter: none; background: #000; } }
 </style>
 </head>
 <body>
@@ -147,6 +230,8 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M5.5 14h5M8 11.5V14"/></svg>Desktop</button>
       <button class="tab" role="tab" data-tab="device" aria-selected="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="1.6"/><path d="M7 12.2h2"/></svg>Device</button>
+      <button class="tab" role="tab" data-tab="lsfg" aria-selected="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 12l3-4 3 2 3-5 3 3"/><path d="M2 14h12" opacity=".5"/></svg>Frame gen</button>
       <button class="tab" role="tab" data-tab="appearance" aria-selected="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 1.5a6.5 6.5 0 0 0 0 13z" fill="currentColor"/></svg>Appearance</button>
     </nav>
@@ -215,9 +300,45 @@
 
     <!-- Device specs -->
     <section class="page" data-page="device" hidden>
-      <h1 id="dtitle">Device</h1>
-      <p class="lede" id="dsub">Connect a phone to see its specifications.</p>
+      <div class="hero">
+        <div><h1 id="dtitle">Device</h1>
+          <p class="lede" id="dsub">Connect a phone to see its specifications.</p></div>
+        <div class="stage" id="hero" hidden></div>
+      </div>
       <div id="specs" class="specs"></div>
+    </section>
+
+    <!-- Frame generation (Lossless Scaling) -->
+    <section class="page" data-page="lsfg" hidden>
+      <h1>Frame generation</h1>
+      <p class="lede">Launch your own copy of Lossless Scaling and set its frame generation from here.</p>
+      <div class="card" style="padding:1rem 1.1rem">
+        <div class="device" style="border:0;padding:0;background:none;cursor:default"><span class="dot" id="ls-dot"></span>
+          <span><span class="name" id="ls-state">Looking for Lossless Scaling…</span><span class="meta" id="ls-exe-note"></span></span></div>
+        <div class="row-actions" id="ls-pathrow" hidden>
+          <input type="text" id="ls-path" placeholder="C:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\LosslessScaling.exe" spellcheck="false" style="flex:1;min-width:14rem">
+          <button class="ghost" id="ls-save">Use this</button></div>
+      </div>
+      <h2>Preset</h2>
+      <div class="presets" id="ls-presets"></div>
+      <p class="hint" id="ls-note"></p>
+      <h2>Settings</h2>
+      <div class="fields three">
+        <label>Mode<select id="ls-mode"><option value="FIXED">Fixed</option><option value="ADAPTIVE">Adaptive</option></select></label>
+        <label>Multiplier<select id="ls-mult"></select></label>
+        <label>Target FPS (adaptive)<input type="number" id="ls-target" min="10" max="480" step="1"></label>
+        <label>Flow scale <output id="ls-flow-out"></output><input type="range" id="ls-flow" min="10" max="100" step="5"></label>
+        <label>Capture<select id="ls-cap"><option value="WGC">WGC (newer)</option><option value="DXGI">DXGI</option></select></label>
+        <label>Profile<select id="ls-profile"></select></label>
+      </div>
+      <label class="check"><input type="checkbox" id="ls-perf"> Performance mode (lighter model)</label>
+      <div class="row-actions">
+        <button class="primary" id="ls-apply">Apply &amp; launch</button>
+        <button class="ghost" id="ls-apply-only">Apply only</button>
+        <button class="ghost" id="ls-launch">Just launch</button>
+        <button class="ghost" id="ls-restore">Undo last apply</button>
+      </div>
+      <p class="hint" id="ls-msg" role="status" aria-live="polite"></p>
     </section>
 
     <!-- Appearance -->
@@ -230,6 +351,7 @@
       </div>
     </section>
   </main>
+<div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta" style="display:grid;gap:.6rem;justify-items:center"><h2 id="rname"></h2><p id="rsub"></p></div></div>
 </div>
 
 <script>
@@ -279,7 +401,8 @@ document.querySelectorAll(".seg button").forEach((b) => b.onclick = () => {
 });
 
 // full name from specs once read, else adb's short model
-const nameOf = (d) => state.specs[d.serial]?.[0]?.rows.find((r) => r[0] === "Model")?.[1] || d.model;
+const rawName = (d) => state.specs[d.serial]?.[0]?.rows.find((r) => r[0] === "Model")?.[1] || d.model;
+const nameOf = (d) => { const i = modelInfo(rawName(d)); return i.gen ? i.name : rawName(d); };   // "Galaxy S24 Ultra" instead of "SM-S928B"
 
 function say(text, err = false) { $("msg").textContent = text; $("msg").className = "msg" + (err ? " err" : ""); }
 
@@ -318,6 +441,14 @@ function render() {
   if (wasRunning && !running && !s?.error) say("Session ended.");
   if (s?.error) say(s.error.split("\n").slice(-3).join("\n"), true);
   wasRunning = running;
+
+  // 3D phone: reveal once per connection, hero on the Device tab
+  if (dev) {
+    const info = modelInfo(state.specs[dev.serial]?.[0]?.rows.find((r) => r[0] === "Model")?.[1] || dev.model);
+    if (!seen.has(dev.serial)) { seen.add(dev.serial); if (document.visibilityState === "visible") reveal(info, dev.serial); }
+    else if (!$("reveal").hidden) $("rname").textContent = info.name;
+    showHero(info);
+  } else { $("hero").hidden = true; heroKey = ""; }
 
   // specs
   const specs = selected ? state.specs[selected] : undefined;
@@ -358,6 +489,130 @@ $("go").onclick = async () => {
 };
 
 $("cap").onclick = () => fetch("/api/capture", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+
+/* ---------- 3D phone ---------- */
+// Galaxy S21 and newer. Model codes -> [name, family, tier]. Unknown phones still get a generic model.
+const MODELS = { G991: ["Galaxy S21", 21, "base"], G996: ["Galaxy S21+", 21, "base"], G998: ["Galaxy S21 Ultra", 21, "ultra"], G990: ["Galaxy S21 FE", 21, "base"],
+  S901: ["Galaxy S22", 22, "base"], S906: ["Galaxy S22+", 22, "base"], S908: ["Galaxy S22 Ultra", 22, "ultra"],
+  S911: ["Galaxy S23", 23, "base"], S916: ["Galaxy S23+", 23, "base"], S918: ["Galaxy S23 Ultra", 23, "ultra"], S711: ["Galaxy S23 FE", 23, "base"],
+  S921: ["Galaxy S24", 24, "base"], S926: ["Galaxy S24+", 24, "base"], S928: ["Galaxy S24 Ultra", 24, "ultra"], S721: ["Galaxy S24 FE", 24, "base"],
+  S931: ["Galaxy S25", 25, "base"], S936: ["Galaxy S25+", 25, "base"], S938: ["Galaxy S25 Ultra", 25, "ultra"], S937: ["Galaxy S25 Edge", 25, "edge"], S731: ["Galaxy S25 FE", 25, "base"] };
+const COLORS = { 21: ["#b9a7d8", "#8f7fb3"], 22: ["#5e7f6c", "#3f5a4a"], 23: ["#e6dccb", "#c9bda8"], 24: ["#8d8a85", "#6d6a66"], 25: ["#a9bfd2", "#7d96ad"], 0: ["#6b6f78", "#3a3d44"] };
+function modelInfo(s) {
+  const code = /(?:SM[-_ ]?)?(G99[0168]|S90[168]|S91[168]|S711|S92[168]|S721|S93[1678]|S731)/i.exec(s || "")?.[1]?.toUpperCase();
+  if (code) { const [name, gen, tier] = MODELS[code]; return { name, gen, tier }; }
+  const m = /S(2[1-5])\s*(Ultra|\+|FE|Edge)?/i.exec(s || "");   // "Galaxy S24 Ultra"
+  if (m) return { name: `Galaxy S${m[1]}${m[2] ? (m[2] === "+" ? "+" : " " + m[2]) : ""}`, gen: +m[1], tier: /ultra/i.test(m[2] || "") ? "ultra" : "base" };
+  return { name: s || "Your phone", gen: 0, tier: "base" };
+}
+function buildPhone(info, accentless) {
+  const [frame, back] = COLORS[info.gen] || COLORS[0], ultra = info.tier === "ultra";
+  const p = el("div", { className: "phone" + (ultra ? " ultra" : "") });
+  p.style.setProperty("--frame", ultra ? "#4a4a4e" : frame); p.style.setProperty("--back", ultra ? "#2f3035" : back);
+  if (info.tier === "edge") p.style.setProperty("--t", "9px");
+  for (let i = 0; i < 9; i++) { const s = el("div", { className: "slice" }); s.style.transform = `translateZ(${(i - 4) * 1.5}px)`; p.append(s); }
+  const front = el("div", { className: "face front" }, el("div", { className: "screen" }, el("i", { className: "hole" }),
+    el("div", { className: "clock", innerHTML: "9:41<small>Monolith</small>" })));
+  const rear = el("div", { className: "face rear" });
+  const lens = (x, y, d) => { const l = el("i", { className: "lens" }); Object.assign(l.style, { left: x + "px", top: y + "px", width: d + "px", height: d + "px" }); return l; };
+  if (ultra) {                                  // four big individual lenses (S22 Ultra and newer) or a housing (S21 Ultra)
+    if (info.gen === 21) { const b = el("div", { className: "housing" }); Object.assign(b.style, { left: "10px", top: "10px", width: "74px", height: "92px", borderRadius: "16px" }); rear.append(b); }
+    rear.append(lens(18, 20, 24), lens(18, 52, 24), lens(50, 20, 24), lens(50, 52, 24), Object.assign(el("i", { className: "flash" }), { style: "left:92px;top:26px" }));
+  } else if (info.gen === 21) {                // contour-cut housing, three lenses
+    const b = el("div", { className: "housing" }); Object.assign(b.style, { left: "8px", top: "8px", width: "54px", height: "100px", borderRadius: "18px 18px 22px 22px" });
+    rear.append(b, lens(15, 16, 24), lens(15, 46, 24), lens(15, 76, 24));
+  } else {                                      // S22 and newer: three individual lenses
+    rear.append(lens(16, 18, 26), lens(16, 52, 26), lens(16, 86, 26), Object.assign(el("i", { className: "flash" }), { style: "left:52px;top:24px" }));
+  }
+  rear.append(el("div", { className: "logo", textContent: "SAMSUNG" }));
+  p.append(front, rear);
+  for (const [top, len] of [[70, 34], [118, 22]]) { const k = el("div", { className: "key" }); k.style.top = top + "px"; k.style.height = len + "px"; p.append(k); }
+  return p;
+}
+// idle sway + drag to rotate, one rAF loop per phone
+function spin(host, phone, { drag = true, from = -18 } = {}) {
+  let ry = from, rx = 0, vy = 0, dragging = false, last = 0, t0 = performance.now(), idle = true, raf;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const tick = (now) => {
+    if (!host.isConnected) return;
+    if (!dragging) { const t = (now - t0) / 1000; ry += vy; vy *= .94; rx += ((idle && !still ? Math.sin(t * .8) * 4 : 0) - rx) * .08;
+      if (idle && !still && Math.abs(vy) < .05) ry += (Math.sin(t * .6) * 24 - 18 - ry) * .02; }
+    phone.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+    raf = requestAnimationFrame(tick);
+  };
+  if (drag) {
+    host.addEventListener("pointerdown", (e) => { dragging = true; idle = false; last = e.clientX; host.setPointerCapture(e.pointerId); });
+    host.addEventListener("pointermove", (e) => { if (dragging) { vy = (e.clientX - last) * .45; ry += vy; last = e.clientX; } });
+    host.addEventListener("pointerup", () => { dragging = false; setTimeout(() => idle = true, 4000); });
+  }
+  raf = requestAnimationFrame(tick);
+  return () => cancelAnimationFrame(raf);
+}
+
+/* device hero + the cinematic reveal when a phone connects */
+let heroKey = "", stopHero = null; const seen = new Set();
+function showHero(info) {
+  const key = info.name + info.gen; if (key === heroKey) return; heroKey = key; stopHero?.();
+  const host = $("hero"), phone = buildPhone(info); host.hidden = false;
+  host.replaceChildren(phone, el("div", { className: "phone-shadow" })); stopHero = spin(host, phone);
+}
+let revealTimer, revealStop;
+function reveal(info, sub) {
+  const box = $("reveal"), stage = $("rstage"); clearTimeout(revealTimer); revealStop?.();
+  const phone = buildPhone(info); stage.replaceChildren(phone, el("div", { className: "phone-shadow" }));
+  $("rname").textContent = info.name; $("rsub").textContent = sub || "Connected";
+  box.hidden = false; box.classList.add("on"); revealStop = spin(stage, phone, { drag: false, from: -200 });
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches, o = { duration: reduce ? 1 : 1500, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" };
+  box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 1 : 450, fill: "both" });
+  phone.parentElement.animate([{ opacity: 0, transform: "translateY(90px) scale(.45)" }, { opacity: 1, transform: "translateY(-12px) scale(1.06)", offset: .6 },
+    { opacity: 1, transform: "none" }], o);
+  box.querySelector(".meta").animate([{ opacity: 0, transform: "translateY(14px)", letterSpacing: ".12em" }, { opacity: 1, transform: "none", letterSpacing: "-.02em" }],
+    { duration: reduce ? 1 : 900, delay: reduce ? 0 : 700, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" });
+  const close = () => { clearTimeout(revealTimer); box.classList.remove("on");
+    box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduce ? 1 : 500, fill: "both" }).finished.then(() => { if (!box.classList.contains("on")) { box.hidden = true; revealStop?.(); } }); };
+  box.onclick = close; revealTimer = setTimeout(close, reduce ? 1500 : 3600);
+}
+addEventListener("keydown", (e) => { if (e.key === "Escape" && $("reveal").classList.contains("on")) $("reveal").click(); });
+
+/* ---------- frame generation (Lossless Scaling) ---------- */
+let ls = null, lsPreset = "balanced";
+const lsVals = () => ({ mode: $("ls-mode").value, multiplier: +$("ls-mult").value, target: +$("ls-target").value, flow: +$("ls-flow").value, perf: $("ls-perf").checked, capture: $("ls-cap").value });
+function lsFill(p) {
+  $("ls-mode").value = p.mode; $("ls-mult").value = p.multiplier; $("ls-target").value = p.target; $("ls-flow").value = p.flow;
+  $("ls-perf").checked = p.perf; $("ls-cap").value = p.capture; $("ls-flow-out").textContent = p.flow + "%";
+}
+function lsMark() { document.querySelectorAll(".preset").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === lsPreset));
+  $("ls-note").textContent = lsPreset ? `${ls.presets[lsPreset].label} · GPU cost: ${ls.presets[lsPreset].cost}. ${ls.presets[lsPreset].note}` : "Custom settings."; }
+function lsRender() {
+  const found = !!ls.exe;
+  $("ls-dot").className = "dot " + (ls.running ? "warn" : found || ls.windows ? "ok" : "");
+  $("ls-state").textContent = !ls.windows ? "Windows only" : ls.running ? "Lossless Scaling is running" : found ? "Lossless Scaling found" : "Not found. Steam will be asked to start it.";
+  $("ls-exe-note").textContent = ls.exe || (ls.settings ? "" : "Open it once so it creates its settings, then close it.");
+  $("ls-pathrow").hidden = found;
+  $("ls-profile").replaceChildren(...(ls.profiles.length ? ls.profiles : [{ i: 0, title: "Default" }]).map((p) => el("option", { value: p.i, textContent: p.title })));
+  if (!$("ls-presets").children.length) {
+    $("ls-presets").replaceChildren(...Object.entries(ls.presets).map(([k, p]) => {
+      const b = el("button", { className: "preset" + (k === "jensen" ? " max" : "") }, el("b", { textContent: p.label }), el("span", { textContent: p.cost + " GPU cost" }));
+      b.dataset.k = k; b.onclick = () => { lsPreset = k; lsFill(p); lsMark(); }; return b; }));
+    $("ls-mult").replaceChildren(...[2, 3, 4, 5, 6, 8].map((n) => el("option", { value: n, textContent: n + "x" })));
+    lsFill(ls.presets[lsPreset]);
+  }
+  lsMark();
+}
+async function loadLs() { ls = await fetch("/api/lsfg").then((r) => r.json()); lsRender(); }
+async function lsPost(body, msg) {
+  $("ls-msg").textContent = msg; $("ls-msg").className = "hint";
+  const r = await fetch("/api/lsfg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+  $("ls-msg").textContent = r.error || r.message; $("ls-msg").className = "hint" + (r.error ? " err" : ""); loadLs();
+}
+const lsBody = (extra) => ({ action: "apply", ...(lsPreset ? { preset: lsPreset } : {}), values: lsVals(), profile: +$("ls-profile").value, ...extra });
+document.addEventListener("input", (e) => { if (e.target.id?.startsWith("ls-") && e.target.id !== "ls-profile" && e.target.id !== "ls-path") { lsPreset = null; $("ls-flow-out").textContent = $("ls-flow").value + "%"; if (ls) lsMark(); } });
+$("ls-apply").onclick = () => lsPost(lsBody({ launch: true }), "Applying…");
+$("ls-apply-only").onclick = () => lsPost(lsBody(), "Applying…");
+$("ls-launch").onclick = () => lsPost({ action: "launch" }, "Starting…");
+$("ls-restore").onclick = () => lsPost({ action: "restore" }, "Restoring…");
+$("ls-save").onclick = () => lsPost({ action: "setpath", path: $("ls-path").value }, "Checking…");
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => t.dataset.tab === "lsfg" && loadLs()));
 
 render();
 sync();

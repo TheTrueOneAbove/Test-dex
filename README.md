@@ -85,7 +85,25 @@ Panel → Desktop → *HDMI capture card*. Phone USB-C → HDMI adapter → a US
 untouched at the card's own frame rate, with nothing encoded on the phone. It needs a phone that outputs video over USB-C
 and a capture card. This window is view-only; use the phone's own mouse/keyboard, or Wi-Fi adb for the other features.
 
-## Frame generation
+## Frame generation (your own Lossless Scaling)
 
-Lossless Scaling's frame generation (LSFG) is a paid product whose DLL can't be redistributed and can't hook a browser
-canvas. If you own Lossless Scaling, run it on the Monolith window. It works best from a steady 60 fps source.
+The **Frame gen** tab launches the Lossless Scaling you bought (found through Steam, or paste the path to
+`LosslessScaling.exe`) and sets its frame generation from Monolith: pick a preset or edit the settings, then *Apply & launch*.
+
+| Preset | Mode | Flow scale | Performance mode | GPU cost |
+| --- | --- | --- | --- | --- |
+| Quality | Fixed 2x | 100% | off | medium |
+| Balanced | Fixed 2x | 75% | off | light |
+| Performance | Fixed 2x | 50% | on | very light |
+| Potato | Fixed 2x | 25% | on | minimal |
+| Jensen Huang | Fixed 4x | 100% | off | extreme |
+
+Lossless Scaling has no API, so Monolith edits its `Settings.xml`: Lossless Scaling must be closed, a backup is made first
+(*Undo last apply* restores it), and only the values it recognises in the chosen profile are changed. If the file doesn't look
+as expected, nothing is written and the message lists the elements it found. Monolith never bundles or touches `Lossless.dll`.
+It has not been run against a real Lossless Scaling install yet, only against a file shaped like the one it expects.
+
+## Phone model on connect
+
+Plugging in a Galaxy S21 or newer (S21/+/Ultra/FE through S25/+/Ultra/Edge/FE) plays a short 3D reveal of that phone, and the
+Device tab keeps it on show (drag to spin it). Other phones get a generic model.

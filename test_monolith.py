@@ -191,6 +191,82 @@ class FakePhone:
         self.video.sendall(struct.pack(">QI", flags, len(data)) + data)
 
 
+
+class LosslessScaling(unittest.TestCase):
+    """The XML below is SYNTHETIC: element names follow what is publicly known of Lossless Scaling 3.2, not a real file."""
+
+    XML = ("\ufeff<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Settings>\n  <Hotkey>S</Hotkey>\n  <GameProfiles>\n"
+           "    <Profile>\n      <Title>Default</Title>\n      <LSFG3Mode1>FIXED</LSFG3Mode1>\n      <LSFG3Multiplier>2</LSFG3Multiplier>\n"
+           "      <LSFGFlowScale>0.85</LSFGFlowScale>\n      <LSFGPerformance>false</LSFGPerformance>\n      <CaptureApi>DXGI</CaptureApi>\n    </Profile>\n"
+           "    <Profile>\n      <Title>Other</Title>\n      <LSFG3Mode1>FIXED</LSFG3Mode1>\n      <LSFG3Multiplier>3</LSFG3Multiplier>\n"
+           "      <LSFGFlowScale>0.5</LSFGFlowScale>\n    </Profile>\n  </GameProfiles>\n</Settings>\n")
+
+    def setUp(self):
+        import lsfg, tempfile
+        self.lsfg = lsfg
+        self.dir = Path(tempfile.mkdtemp())
+        self.f = self.dir / "Settings.xml"
+        self.f.write_bytes(self.XML.encode("utf-8"))
+        self._run, lsfg.is_running = lsfg.is_running, lambda: False
+
+    def tearDown(self):
+        self.lsfg.is_running = self._run
+
+    def test_presets_are_valid_and_ordered_by_cost(self):
+        for p in self.lsfg.PRESETS.values():
+            self.lsfg.clean(p)
+        P = self.lsfg.PRESETS
+        self.assertGreater(P["jensen"]["multiplier"], P["quality"]["multiplier"])
+        self.assertEqual([P[k]["flow"] for k in ("quality", "balanced", "performance", "potato")], [100, 75, 50, 25])
+        self.assertTrue(P["performance"]["perf"] and P["potato"]["perf"] and not P["jensen"]["perf"])
+
+    def test_clean_rejects_bad_values(self):
+        with self.assertRaises(ValueError):
+            self.lsfg.clean({"mode": "x"})
+        with self.assertRaises(ValueError):
+            self.lsfg.clean({"multiplier": 99})
+
+    def test_apply_edits_only_the_chosen_profile_in_place(self):
+        out = self.lsfg.apply(self.f, self.lsfg.clean(self.lsfg.PRESETS["jensen"]), 0)
+        new = self.f.read_bytes().decode("utf-8")
+        self.assertTrue(new.startswith("\ufeff"))  # BOM kept
+        self.assertIn("<LSFG3Multiplier>4</LSFG3Multiplier>", new)
+        self.assertIn("<LSFGFlowScale>1.0</LSFGFlowScale>", new)          # the file stores a fraction, so we do too
+        self.assertIn("<CaptureApi>WGC</CaptureApi>", new)
+        self.assertIn("<LSFG3Multiplier>3</LSFG3Multiplier>", new)        # the other profile is untouched
+        self.assertEqual(new.count("<LSFGFlowScale>0.5</LSFGFlowScale>"), 1)
+        self.assertTrue(any("LSFG3Multiplier: 2 → 4" in o for o in out))
+        self.assertEqual(len(list(self.dir.glob("Settings.xml.monolith-*.bak"))), 1)
+        self.assertEqual(self.lsfg.restore(self.f).startswith("Settings.xml.monolith-"), True)
+        self.assertEqual(self.f.read_bytes().decode("utf-8"), self.XML)    # restored exactly
+
+    def test_second_profile_and_missing_optional_fields(self):
+        out = self.lsfg.apply(self.f, self.lsfg.clean(self.lsfg.PRESETS["potato"]), 1)
+        self.assertIn("<LSFGFlowScale>0.25</LSFGFlowScale>", self.f.read_text(encoding="utf-8-sig"))
+        self.assertIn("Not found in this version", out[-1])               # no capture / performance elements there
+
+    def test_unknown_layout_changes_nothing_and_names_elements(self):
+        self.f.write_text("<Settings><GameProfiles><Profile><Foo>1</Foo></Profile></GameProfiles></Settings>")
+        before = self.f.read_bytes()
+        with self.assertRaises(RuntimeError) as cm:
+            self.lsfg.apply(self.f, self.lsfg.clean(self.lsfg.PRESETS["quality"]), 0)
+        self.assertIn("Foo", str(cm.exception))
+        self.assertEqual(self.f.read_bytes(), before)
+        self.assertEqual(list(self.dir.glob("*.bak")), [])
+
+    def test_refuses_while_running(self):
+        self.lsfg.is_running = lambda: True
+        with self.assertRaises(RuntimeError):
+            self.lsfg.apply(self.f, self.lsfg.clean(self.lsfg.PRESETS["quality"]), 0)
+
+    def test_profiles_listed_and_only_the_real_exe_is_accepted(self):
+        self.assertEqual([p["title"] for p in self.lsfg.list_profiles(self.f)], ["Default", "Other"])
+        (self.dir / "LosslessScaling.exe").write_bytes(b"")
+        (self.dir / "evil.exe").write_bytes(b"")
+        self.assertTrue(self.lsfg.valid_exe(self.dir / "LosslessScaling.exe"))
+        self.assertFalse(self.lsfg.valid_exe(self.dir / "evil.exe"))
+
+
 class StreamProtocol(unittest.TestCase):
     def setUp(self):
         self.out, self.closed = [], threading.Event()

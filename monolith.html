@@ -159,31 +159,49 @@
   main { scroll-behavior: smooth; }
 
   /* ---- 3D phone ---- */
+  /* every size inside a phone is in em, and 1em = 1/132 of the phone's width, so one model scales to any size */
   .stage { perspective: 1100px; display: grid; place-items: center; }
-  .phone { --w: 132px; --h: 280px; --t: 13px; --r: 24px; --frame: #8d8a85; --back: #6f6c68; position: relative; width: var(--w); height: var(--h);
-           transform-style: preserve-3d; will-change: transform; }
-  .phone.ultra { --r: 11px; --w: 136px; --h: 290px; }
+  .phone { --w: 132px; --h: 280px; --t: 13px; --r: 24px; --frame: #8d8a85; --back: #6f6c68; --sheen: .5;
+           position: relative; width: var(--w); height: var(--h); font-size: calc(var(--w) / 132); transform-style: preserve-3d; will-change: transform; }
+  .phone.ultra { --r: 9px; --w: 136px; --h: 290px; }
   .phone .slice, .phone .face { position: absolute; inset: 0; border-radius: var(--r); }
-  .phone .slice { background: linear-gradient(90deg, color-mix(in srgb, var(--frame) 70%, #000), var(--frame), color-mix(in srgb, var(--frame) 70%, #000)); }
+  /* brushed-metal frame with a bright specular streak that moves as it turns */
+  .phone .slice { background: linear-gradient(90deg, color-mix(in srgb, var(--frame) 55%, #000) 0%, var(--frame) 8%,
+                  color-mix(in srgb, var(--frame) 40%, #fff) calc(var(--sheen) * 100%), var(--frame) 92%, color-mix(in srgb, var(--frame) 55%, #000) 100%); }
+  .phone .slice.edge { box-shadow: 0 0 0 .6em color-mix(in srgb, var(--frame) 70%, #000) inset; }
   .phone .face { backface-visibility: hidden; overflow: hidden; }
-  .phone .front { background: #050505; transform: translateZ(calc(var(--t) / 2 + .5px)); padding: 5px; }
-  .phone .screen { position: relative; width: 100%; height: 100%; border-radius: calc(var(--r) - 5px); overflow: hidden;
-                   background: radial-gradient(120% 70% at 30% 0%, color-mix(in srgb, var(--accent) 80%, #fff 0%), transparent 70%),
+  .phone .front { background: #030303; transform: translateZ(calc(var(--t) / 2 + .5px)); padding: 4.5em; box-shadow: 0 0 0 .8em color-mix(in srgb, var(--frame) 80%, #000) inset; }
+  .phone .screen { position: relative; width: 100%; height: 100%; border-radius: calc(var(--r) - 4.5em); overflow: hidden;
+                   background: radial-gradient(120% 70% at 30% 0%, color-mix(in srgb, var(--accent) 85%, #fff 0%), transparent 70%),
                                radial-gradient(90% 60% at 90% 100%, color-mix(in srgb, var(--accent) 45%, #7b5cff), transparent 70%), #05060a; }
-  .phone .screen::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.22), transparent 40%); }
-  .phone .hole { position: absolute; top: 7px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #000; z-index: 2; }
-  .phone .clock { position: absolute; top: 22%; width: 100%; text-align: center; font-weight: 300; font-size: 2.1rem; letter-spacing: -.03em; z-index: 1; }
-  .phone .clock small { display: block; font-size: .62rem; letter-spacing: 0; opacity: .8; margin-top: .1rem; }
-  .phone .rear { overflow: visible; transform-style: preserve-3d; background: linear-gradient(160deg, color-mix(in srgb, var(--back) 80%, #fff), var(--back) 55%, color-mix(in srgb, var(--back) 60%, #000));
-                 transform: translateZ(calc(var(--t) / -2 - .5px)) rotateY(180deg); }
-  .phone .rear::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(115deg, rgba(255,255,255,.28), transparent 38%); }
-  .phone .lens { position: absolute; transform-style: preserve-3d; } .phone .lens b, .phone .housing b { position: absolute; border-radius: 50%; box-shadow: 0 0 0 .5px rgba(255,255,255,.14); }
-  .phone.dark .lens b:nth-child(2) { background: #3b3b42 !important; }
-  .phone .flash { position: absolute; transform: translateZ(2px); width: 8px; height: 8px; border-radius: 50%; background: #f5efe0; box-shadow: 0 0 0 2px #1a1a1d; }
-  .phone .housing { position: absolute; transform-style: preserve-3d; background: color-mix(in srgb, var(--back) 70%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.35) inset; }
-  .phone .key { position: absolute; width: var(--t); border-radius: 2px; background: color-mix(in srgb, var(--frame) 85%, #000);
-                transform-origin: left center; transform: translateX(var(--w)) rotateY(90deg); }
-  .phone .logo { position: absolute; bottom: 14%; width: 100%; text-align: center; font-size: .55rem; letter-spacing: .3em; color: rgba(255,255,255,.55); }
+  .phone .screen::after, .phone .rear::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+                   background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.16) 46%, rgba(255,255,255,.04) 52%, transparent 60%);
+                   background-size: 320% 100%; background-position: calc(var(--sheen) * 100%) 0; }
+  .phone .hole { position: absolute; top: 6em; left: 50%; width: 6.5em; height: 6.5em; margin-left: -3.25em; border-radius: 50%; background: #000; z-index: 2;
+                 box-shadow: 0 0 0 .7em rgba(255,255,255,.06); }
+  .phone .clock { position: absolute; top: 22%; width: 100%; text-align: center; font-weight: 300; font-size: 30em; letter-spacing: -.03em; z-index: 1; line-height: 1; }
+  .phone .clock small { display: block; font-size: .3em; letter-spacing: 0; opacity: .8; margin-top: .4em; }
+  /* glass back: deep colour, soft vertical falloff, and the same moving sheen */
+  .phone .rear { overflow: visible; transform-style: preserve-3d; transform: translateZ(calc(var(--t) / -2 - .5px)) rotateY(180deg);
+                 background: radial-gradient(140% 60% at 20% 0%, color-mix(in srgb, var(--back) 75%, #fff), transparent 60%),
+                             linear-gradient(175deg, var(--back), color-mix(in srgb, var(--back) 72%, #000));
+                 box-shadow: 0 0 0 .8em color-mix(in srgb, var(--frame) 80%, #000) inset; }
+  .phone.matte .rear { background: linear-gradient(175deg, color-mix(in srgb, var(--back) 92%, #fff), color-mix(in srgb, var(--back) 85%, #000)); }
+  .phone b, .phone i { position: absolute; display: block; }
+  /* raised camera parts: a stack of slices for thickness, then a top plate that holds lenses laid out with flexbox */
+  .phone .mod { transform-style: preserve-3d; }
+  .phone .mod > b { inset: 0; border-radius: inherit; }
+  .phone .mod > .top { position: absolute; inset: 0; border-radius: inherit; display: flex; align-items: center; transform-style: preserve-3d;
+                       box-shadow: 0 .6em 1.2em rgba(255,255,255,.12) inset, 0 -.6em 1.2em rgba(0,0,0,.35) inset; }
+  .phone .pill { position: relative; display: flex; align-items: center; gap: 3em; padding: 3em; border-radius: 999px; background: linear-gradient(180deg, #1b1c1f, #050506);
+                 box-shadow: 0 0 0 .6em rgba(255,255,255,.08), 0 .5em 1em rgba(255,255,255,.08) inset; transform-style: preserve-3d; }
+  /* a lens: steel ring, black barrel, coated glass, highlight; each layer slightly higher than the one below */
+  .phone .lens { position: relative; flex: none; transform-style: preserve-3d; }
+  .phone .lens > b { inset: 0; border-radius: 50%; }
+  .phone .flash { position: relative; flex: none; width: 7em; height: 7em; border-radius: 50%; transform: translateZ(1px);
+                  background: radial-gradient(circle at 40% 35%, #fffbe8, #e9dcb4 60%, #b7a77c); box-shadow: 0 0 0 1.3em #141416, 0 0 0 1.8em rgba(255,255,255,.12); }
+  .phone .sensor { position: relative; flex: none; width: 4em; height: 4em; border-radius: 50%; background: #0a0a0b; box-shadow: 0 0 0 .8em #1e1f22; }
+  .phone .logo { position: absolute; bottom: 14%; width: 100%; text-align: center; font-size: 6.5em; letter-spacing: .32em; color: rgba(255,255,255,.5); font-weight: 600; }
   .phone .pear { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%) translateZ(1px); opacity: .9; }
   .phone-shadow { width: 120px; height: 18px; margin-top: 1.1rem; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.65), transparent); filter: blur(4px); }
 
@@ -554,62 +572,98 @@ function modelInfo(s) {
   }
   return { brand: "pear", name: s.trim() || "Your phone", gen: 0, tier: "base", seed: hash(s || "pear") };   // anything else: a Pear phone
 }
+// ---- phone parts (all sizes in em: 1em = 1/132 of the phone's width) ----
+const E = (n) => typeof n === "number" ? n + "em" : n;
+const metal = (c) => `linear-gradient(135deg, color-mix(in srgb, ${c} 55%, #fff), ${c} 45%, color-mix(in srgb, ${c} 65%, #000))`;
+const GLASS_BLACK = "linear-gradient(180deg, #2b2c30 0%, #0c0c0e 38%, #121315 100%)";
+// a lens: optional barrel (stacked rings, so it stands proud), steel bezel, black throat, coated glass, a pin-point highlight
+function lens(d, { dark = false, lift = 0 } = {}) {
+  const l = el("i", { className: "lens" }); l.style.width = l.style.height = E(d);
+  const ring = dark ? "conic-gradient(from 20deg, #46484e, #121315, #6b6e75, #18191c, #46484e)"
+                    : "conic-gradient(from 20deg, #c3c6cc, #4b4e54, #f2f3f5, #5d6066, #c3c6cc)";
+  const layers = [];
+  for (let z = 0; z < lift; z += .6) layers.push([z, 0, dark ? "#1d1e21" : "#6f7278"]);
+  layers.push([lift, 0, "#0b0b0c"], [lift + .5, 0, ring], [lift + 1, 8, "#060607"],
+    [lift + 1.5, 17, "radial-gradient(circle, #0e1016 52%, #262a35 54%, #050507 72%)"],
+    [lift + 2, 25, "radial-gradient(circle at 38% 34%, #5068a3, #18223e 36%, #03040a 72%)"],
+    [lift + 2.3, 33, "radial-gradient(circle at 66% 70%, rgba(160,110,255,.38), transparent 62%)"],
+    [lift + 2.6, 0, "radial-gradient(circle at 33% 30%, rgba(255,255,255,.6) 0 3.5%, transparent 8%)"]);
+  for (const [z, inset, bg] of layers) { const r = el("b"); Object.assign(r.style, { inset: inset + "%", background: bg, transform: `translateZ(${z}px)` }); l.append(r); }
+  return l;
+}
+// a raised module: side slices for thickness, then a top plate that lays out its parts with flexbox
+function mod(x, y, w, h, r, bg, kids = [], { depth = 3, side, style = {} } = {}) {
+  const m = el("div", { className: "mod" });
+  Object.assign(m.style, { position: "absolute", left: E(x), top: E(y), width: E(w), height: E(h), borderRadius: r });
+  for (let i = 1; i <= 5; i++) { const s = el("b"); s.style.background = side || "#0b0b0c"; s.style.transform = `translateZ(${depth * i / 6}px)`; m.append(s); }
+  const top = el("div", { className: "top" }); top.style.background = bg; top.style.transform = `translateZ(${depth}px)`;
+  Object.assign(top.style, style); top.append(...kids); m.append(top);
+  return m;
+}
+const at = (node, x, y, z = 0) => { Object.assign(node.style, { position: "absolute", left: E(x), top: E(y), transform: `translateZ(${z}px)` }); return node; };
+const pill = (...kids) => el("div", { className: "pill" }, ...kids);
+const flash = () => el("i", { className: "flash" }), sensor = () => el("i", { className: "sensor" });
+const gap = (n) => Object.assign(el("i"), { style: `position:relative;flex:none;width:${n}em` });
+
 function buildPhone(info) {
-  const p = el("div", { className: "phone " + info.brand });
+  const p = el("div", { className: "phone " + info.brand }), rear = el("div", { className: "face rear" });
   let frame, back;
   if (info.brand === "samsung") {
     [frame, back] = COLORS[info.gen] || COLORS[0];
-    if (info.gen < 24 && info.tier === "ultra") [frame, back] = ["#4a4a4e", "#2f3035"];
+    if (info.gen < 24 && info.tier === "ultra") [frame, back] = ["#5a5a5f", "#2f3035"];
     if (info.gen >= 24) p.classList.add("dark");
-    if (info.tier === "ultra") p.classList.add("ultra");
+    if (info.tier === "ultra") { p.classList.add("ultra"); if (info.gen === 25) p.style.setProperty("--r", "17px"); }   // the S25 Ultra has rounder corners
     if (info.tier === "edge") p.style.setProperty("--t", "9px");
-  } else if (info.brand === "pixel") {
-    [frame, back] = PIXEL_COLORS[info.gen];
-    if (info.tier === "pro") frame = "#b9bcc0";
-  } else {
-    const hue = info.seed % 360;   // every unknown phone gets its own Pear colour
-    frame = `hsl(${hue} 12% 72%)`; back = `hsl(${hue} 45% 62%)`;
-  }
-  p.style.setProperty("--frame", frame); p.style.setProperty("--back", back);
-  for (let i = 0; i < 9; i++) { const s = el("div", { className: "slice" }); s.style.transform = `translateZ(${(i - 4) * 1.5}px)`; p.append(s); }
-  const front = el("div", { className: "face front" }, el("div", { className: "screen" }, el("i", { className: "hole" }),
-    el("div", { className: "clock", innerHTML: "9:41<small>Monolith</small>" })));
-  const rear = el("div", { className: "face rear" });
-  const u = (v) => typeof v === "number" ? v + "px" : v;
-  // a lens is a stack of discs at rising depth (barrel, rim, glass), so it really stands out of the back when the phone turns
-  const lens = (x, y, d) => {
-    const l = el("i", { className: "lens" }); Object.assign(l.style, { left: u(x), top: u(y), width: d + "px", height: d + "px" });
-    [[0, 0, "#1c1c20"], [1.2, 0, "#2c2c31"], [2.4, 0, "#17171a"], [3.4, 12, "#0a0a0c"], [4.2, 26, "radial-gradient(circle at 35% 30%, #5b6f96, #0b0c10 62%)"], [5, 44, "radial-gradient(circle at 40% 35%, #25304a, #050507 70%)"]]
-      .forEach(([z, inset, bg]) => { const r = el("b"); Object.assign(r.style, { inset: inset + "%", background: bg, transform: `translateZ(${z + 3}px)` }); l.append(r); });
-    return l; };
-  const bump = (x, y, w, h, r, bg = "color-mix(in srgb, var(--back) 80%, #000)") => { const b = el("div", { className: "housing" });
-    Object.assign(b.style, { left: u(x), top: u(y), width: u(w), height: u(h), borderRadius: r, background: "none", boxShadow: "none" });
-    for (const z of [.6, 1.2, 1.8, 2.4, 3]) { const s = el("b"); Object.assign(s.style, { inset: "0", borderRadius: r, transform: `translateZ(${z}px)`, background: bg }); b.append(s); } return b; };
-  const flash = (x, y) => Object.assign(el("i", { className: "flash" }), { style: `left:${u(x)};top:${u(y)}` });
-  if (info.brand === "samsung") {
-    const ultra = info.tier === "ultra";
-    if (ultra) {                                  // four big individual lenses (S22 Ultra and newer) or a housing (S21 Ultra)
-      if (info.gen === 21) rear.append(bump(10, 10, 74, 92, "16px"));
-      rear.append(lens(18, 20, 24), lens(18, 52, 24), lens(50, 20, 24), lens(50, 52, 24), flash(92, 26));
-    } else if (info.gen === 21) {                // contour-cut housing, three lenses
-      rear.append(bump(8, 8, 54, 100, "18px 18px 22px 22px"), lens(15, 16, 24), lens(15, 46, 24), lens(15, 76, 24));
-    } else {                                      // S22 and newer: three individual lenses
-      rear.append(lens(16, 18, 26), lens(16, 52, 26), lens(16, 86, 26), flash(52, 24));
+    const dark = info.gen >= 24, ultra = info.tier === "ultra";
+    if (info.gen === 21) {          // the contour cut: a metal housing that flows out of the frame's top-left corner
+      const col = (...k) => el("div", { style: "display:flex;flex-direction:column;align-items:center;gap:5em" }, ...k);
+      rear.append(ultra
+        ? mod(0, 0, 86, 124, "9em 12em 26em 0", metal(frame), [col(lens(26), lens(26), lens(26)), col(flash(), sensor(), lens(22))],
+              { side: frame, style: { justifyContent: "space-evenly" } })
+        : mod(0, 0, 54, 112, "24em 12em 24em 0", metal(frame), [col(lens(24), lens(24), lens(24))], { side: frame, style: { justifyContent: "center" } }));
+    } else if (ultra) {             // three big lenses down the side, a periscope lens, flash and laser AF beside them
+      rear.append(at(lens(28, { dark, lift: 2.5 }), 12, 14), at(lens(28, { dark, lift: 2.5 }), 12, 48), at(lens(28, { dark, lift: 2.5 }), 12, 82),
+        at(flash(), 52, 20, 1), at(sensor(), 54, 34, 1), at(lens(22, { dark, lift: 2.5 }), 49, 56));
+    } else {                        // S22 to S25: three floating lenses, each with its own ring
+      rear.append(at(lens(26, { dark, lift: 2.5 }), 14, 16), at(lens(26, { dark, lift: 2.5 }), 14, 49), at(lens(26, { dark, lift: 2.5 }), 14, 82),
+        at(flash(), 50, 24, 1));
     }
     rear.append(el("div", { className: "logo", textContent: "SAMSUNG" }));
   } else if (info.brand === "pixel") {
     const g = info.gen, pro = info.tier === "pro";
-    const bar = g <= 7 ? bump(0, "17%", "100%", "13%", "0", g === 6 ? "#111214" : "color-mix(in srgb, var(--frame) 85%, #fff)")   // 6/7: visor across the back
-      : g === 8 ? bump("5%", "16%", "90%", "13%", "999px", "#141518")                                                            // 8: rounded bar
-      : bump("12%", "15%", pro ? "66%" : "56%", "12%", "999px", "color-mix(in srgb, var(--back) 70%, #000)");                     // 9/10: floating pill
-    rear.append(bar);
-    const xs = pro ? ["22%", "42%", "62%"] : ["24%", "46%"];
-    for (const x of xs) rear.append(lens(x, "17.5%", 22));
-    rear.append(flash(pro ? "80%" : "70%", "19.5%"), el("div", { className: "logo", textContent: "G", style: "font-size:.9rem;letter-spacing:0;bottom:12%" }));
-  } else {                                        // Pear: a squarish camera bump and a pear on the back
-    rear.append(bump(10, 10, 58, 58, "16px"), lens(15, 15, 22), lens(40, 40, 22), flash(46, 18),
-      el("div", { className: "pear", innerHTML: '<svg viewBox="0 0 24 30" width="30" height="38"><path d="M12 6c-1-3 0-5 2-6-1 2-1 4 0 6 3 0 5 2 5 6 0 3 4 6 4 11 0 4-5 7-11 7S1 27 1 23c0-5 4-8 4-11 0-4 3-6 7-6z" fill="rgba(255,255,255,.55)"/></svg>' }));
+    [frame, back] = PIXEL_COLORS[g];
+    if (pro) frame = "#c4c7cc";
+    if (g >= 9 || (g === 8 && pro)) p.classList.add("matte");
+    const lenses = (d) => pro ? [lens(d, { dark: true }), lens(d, { dark: true }), lens(d, { dark: true })] : [lens(d, { dark: true }), lens(d, { dark: true })];
+    if (g === 6) {                  // two-tone back and a black glass visor right across
+      const upper = el("b"); Object.assign(upper.style, { left: 0, right: 0, top: 0, height: "56em", borderRadius: "var(--r) var(--r) 0 0",
+        background: `linear-gradient(175deg, color-mix(in srgb, ${back} 55%, #fff), color-mix(in srgb, ${back} 80%, #fff))` });
+      rear.append(upper, mod(0, 54, 132, 34, "0", GLASS_BLACK, [gap(12), ...lenses(23), el("i", { style: "position:relative;flex:1" }), flash(), gap(14)],
+        { style: { gap: "5em" } }));
+    } else if (g === 7) {           // an aluminium visor with a black glass window for the lenses
+      rear.append(mod(0, 54, 132, 34, "0", metal(frame), [gap(10), pill(lens(21, { dark: true }), lens(21, { dark: true })),
+        ...(pro ? [lens(21, { dark: true })] : []), el("i", { style: "position:relative;flex:1" }), flash(), gap(12)],
+        { side: frame, style: { gap: "5em" } }));
+    } else if (g === 8) {           // a rounded black bar, lenses in one oval window
+      rear.append(mod(2, 52, 128, 36, "18em", GLASS_BLACK, [gap(8), pill(...lenses(20)), el("i", { style: "position:relative;flex:1" }),
+        flash(), ...(pro ? [gap(4), sensor()] : []), gap(12)], { style: { gap: "4em" } }));
+    } else {                        // 9 and 10: a floating pill island in the body colour
+      rear.append(mod(10, 26, pro ? 114 : 92, 40, "20em", metal(frame), [gap(5), pill(...lenses(20)), el("i", { style: "position:relative;flex:1" }),
+        flash(), ...(pro ? [gap(4), sensor()] : []), gap(9)], { depth: 4, side: frame, style: { gap: "4em" } }));
+    }
+    rear.append(el("div", { className: "logo", textContent: "G", style: "font-size:11em;letter-spacing:0;bottom:11%;font-weight:500" }));
+  } else {                          // Pear: a frosted square bump with lenses on the diagonal, and a pear on the back
+    const hue = info.seed % 360;
+    frame = `hsl(${hue} 10% 74%)`; back = `hsl(${hue} 42% 62%)`;
+    p.classList.add("matte");
+    rear.append(mod(10, 10, 62, 62, "17em", `linear-gradient(140deg, color-mix(in srgb, ${back} 70%, #fff), color-mix(in srgb, ${back} 90%, #000))`,
+      [lens(24), flash(), sensor(), lens(24)], { side: back, style: { display: "grid", gridTemplateColumns: "1fr 1fr", placeItems: "center", padding: "4em" } }),
+      el("div", { className: "pear", innerHTML: '<svg viewBox="0 0 24 30" width="30" height="38"><path d="M12 6c-1-3 0-5 2-6-1 2-1 4 0 6 3 0 5 2 5 6 0 3 4 6 4 11 0 4-5 7-11 7S1 27 1 23c0-5 4-8 4-11 0-4 3-6 7-6z" fill="rgba(255,255,255,.6)"/></svg>' }));
   }
+  p.style.setProperty("--frame", frame); p.style.setProperty("--back", back);
+  for (let i = 0; i < 9; i++) { const s = el("div", { className: "slice" + (i === 0 || i === 8 ? " edge" : "") }); s.style.transform = `translateZ(${(i - 4) * 1.5}px)`; p.append(s); }
+  const front = el("div", { className: "face front" }, el("div", { className: "screen" }, el("i", { className: "hole" }),
+    el("div", { className: "clock", innerHTML: "9:41<small>Monolith</small>" })));
   p.append(front, rear);
   return p;
 }
@@ -622,6 +676,7 @@ function spin(host, phone, { drag = true, from = -18 } = {}) {
     if (!dragging) { const t = (now - t0) / 1000; ry += vy; vy *= .94; rx += ((idle && !still ? Math.sin(t * .8) * 4 : 0) - rx) * .08;
       if (idle && !still && Math.abs(vy) < .05) ry += (Math.sin(t * .6) * 24 - 18 - ry) * .02; }
     phone.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+    phone.style.setProperty("--sheen", (((ry % 360) + 360) % 360 / 360).toFixed(3));   // reflections slide as it turns
     raf = requestAnimationFrame(tick);
   };
   if (drag) {

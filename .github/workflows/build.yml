@@ -17,9 +17,9 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -36,7 +36,7 @@ jobs:
         run: |
           curl -fsSL -o scrcpy.zip "https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/$SCRCPY.zip"
           echo "$SCRCPY_SHA256  scrcpy.zip" | sha256sum -c -
-          unzip -q scrcpy.zip -d dist/Monolith
+          python -m zipfile -e scrcpy.zip dist/Monolith
           cp README.md dist/Monolith/
 
       - name: Package

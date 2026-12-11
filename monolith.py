@@ -24,6 +24,7 @@ HERE = Path(sys.executable if FROZEN else __file__).resolve().parent  # where sc
 ASSETS = Path(getattr(sys, "_MEIPASS", HERE))
 PAGE = (ASSETS / "monolith.html").read_bytes()  # read once, not per request
 VIEW = (ASSETS / "view.html").read_bytes()
+PORT = 47831
 IDLE_EXIT = 20  # seconds with no page open and nothing streaming before Monolith quits
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flashes on Windows
 
@@ -364,7 +365,10 @@ def quit_when_idle(server):
 
 def main():
     threading.Thread(target=HUB.track, daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # localhost only, free port
+    try:  # a fixed port keeps the browser's saved settings (accent color) between launches; any free port if it's taken
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    except OSError:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # localhost only
     server.daemon_threads = True  # a connected viewer must not keep the process alive on exit
     threading.Thread(target=quit_when_idle, args=(server,), daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"

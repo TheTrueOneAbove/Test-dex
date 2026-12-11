@@ -71,6 +71,30 @@ class Options(unittest.TestCase):
 class ControlMessages(unittest.TestCase):
     """Byte vectors copied from scrcpy v5.0.1 app/tests/test_control_msg_serialize.c."""
 
+    def test_uhid(self):  # vectors from test_serialize_uhid_create / _input / _destroy
+        d = bytes(range(1, 12))
+        self.assertEqual(stream.uhid_create(42, d, b"ABC", 0x1234, 0x5678),
+                         bytes([12, 0, 42, 0x12, 0x34, 0x56, 0x78, 3, 65, 66, 67, 0, 11]) + d)
+        self.assertEqual(stream.uhid_input(42, bytes([1, 2, 3, 4, 5])), bytes([13, 0, 42, 0, 5, 1, 2, 3, 4, 5]))
+        self.assertEqual(stream.uhid_destroy(42), bytes([14, 0, 42]))
+
+    def test_mouse_reports(self):
+        self.assertEqual(stream.mouse_reports(1, 3, -4, 1), [bytes([1, 3, 252, 1, 0])])
+        self.assertEqual(stream.mouse_reports(0, 300, 0), [bytes([0, 127, 0, 0, 0]), bytes([0, 127, 0, 0, 0]),
+                                                           bytes([0, 46, 0, 0, 0])])  # nothing lost to the byte limit
+        self.assertEqual(stream.mouse_reports(2, 0, 0), [bytes([2, 0, 0, 0, 0])])      # a click is buttons only
+        self.assertEqual(len(stream.MOUSE_DESC), 67)
+
+    def test_pad_report(self):
+        rest = stream.pad_report([0, 0, 0, 0], 0, 0, 0)
+        self.assertEqual(rest, bytes([0, 0x80] * 4 + [0] * 4 + [0, 0, 0]))              # centred sticks, no buttons
+        full = stream.pad_report([1, -1, 0, 0], 1, 0.5, 1 | 1 << 3 | 1 << 12 | 1 << 15)  # cross, triangle, up+right
+        self.assertEqual(full[:4], bytes([0xFF, 0xFF, 0x01, 0x00]))                     # lx max, ly min (clamped to 1)
+        self.assertEqual(full[8:12], bytes([0xFF, 0x7F, 0xFF, 0x3F]))
+        self.assertEqual(full[12:], bytes([0x11, 0x00, 2]))
+        self.assertEqual(stream.pad_report([0] * 4, 0, 0, 1 << 12 | 1 << 13)[14], 0)    # up + down cancel
+        self.assertEqual(len(stream.PAD_DESC), 80)
+
     def test_key(self):
         self.assertEqual(stream.key(stream.ACTION_UP, 0x42, meta=0x41, repeat=5),
                          bytes([0, 1, 0, 0, 0, 0x42, 0, 0, 0, 5, 0, 0, 0, 0x41]))
@@ -235,6 +259,20 @@ class StreamProtocol(unittest.TestCase):
         self.st.handle({"t": "paste", "s": "héllo"})
         want = stream.set_clipboard(1, "héllo")
         self.wait(lambda: bytes(self.phone.control).endswith(want), "clipboard bytes")
+
+    def test_game_mouse_and_gamepad_create_devices_once_and_destroy_them(self):
+        self.phone.session(1080, 1920)
+        self.wait(lambda: self.st.size == (1080, 1920))
+        self.st.handle({"t": "m", "x": 5, "y": -2, "b": 1})
+        self.st.handle({"t": "m", "x": 1, "y": 1, "b": 0})
+        self.st.handle({"t": "g", "a": [0, 0, 0, 0], "l": 0, "r": 1, "b": 1})
+        mk = stream.uhid_create(stream.HID_MOUSE, stream.MOUSE_DESC, b"Monolith Mouse")
+        pad = stream.uhid_create(stream.HID_PAD, stream.PAD_DESC, b"Microsoft X-Box 360 Pad", 0x045E, 0x028E)
+        want = (mk + stream.uhid_input(2, bytes([1, 5, 254, 0, 0])) + stream.uhid_input(2, bytes([0, 1, 1, 0, 0]))
+                + pad + stream.uhid_input(3, stream.pad_report([0] * 4, 0, 1, 1)))
+        self.wait(lambda: bytes(self.phone.control) == want, "HID bytes")      # each device created exactly once
+        self.st.stop()
+        self.wait(lambda: bytes(self.phone.control).endswith(stream.uhid_destroy(2) + stream.uhid_destroy(3)), "destroy")
 
     def test_audio_is_relayed_with_config_flagged(self):
         self.phone.audio_packet(b"OpusHead....", config=True)

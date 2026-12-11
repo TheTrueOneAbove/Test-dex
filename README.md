@@ -9,17 +9,26 @@ It is built on [scrcpy](https://github.com/Genymobile/scrcpy).
   display and battery.
 - **Appearance:** pick an accent color. Your choice is remembered.
 
-## Setup (once)
+## Install
 
-1. Install [Python 3](https://www.python.org/downloads/). No pip packages are needed.
-2. Install scrcpy v3 or later (it includes adb):
-   `winget install --exact Genymobile.scrcpy`.
-   You can also unzip the official release into this folder.
-3. On the phone, turn on **Developer options**, then **USB debugging**, and plug the phone in.
+1. Download **Monolith-win64.zip** from the
+   [latest release](https://github.com/TheTrueOneAbove/Test-dex/releases/latest) and unzip it.
+2. On the phone, turn on **Developer options**, then **USB debugging**, and plug the phone in.
+3. Run **Monolith.exe**. You don't need Python or a separate scrcpy install; scrcpy and adb are included.
 
-## Run
+The control panel opens in your browser. Monolith quits on its own about a minute after you close that tab,
+unless a phone is still streaming. If Windows SmartScreen warns about an unknown app, click
+**More info › Run anyway**. The exe is unsigned.
 
-Double-click `Start Monolith.bat` (or run `python monolith.py`). The control panel opens in your browser.
+### Run from source
+
+Install Python 3 and scrcpy (`winget install --exact Genymobile.scrcpy`), then run `python monolith.py`
+or double-click `Start Monolith.bat`.
+
+### Build the exe
+
+Every push to `main` builds `Monolith-win64.zip` on GitHub Actions (`.github/workflows/build.yml`)
+and publishes it as the latest release.
 
 ## Performance
 

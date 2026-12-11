@@ -17,8 +17,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-HERE = Path(__file__).resolve().parent
-PAGE = (HERE / "monolith.html").read_bytes()  # read once, not per request
+FROZEN = getattr(sys, "frozen", False)  # running as Monolith.exe
+HERE = Path(sys.executable if FROZEN else __file__).resolve().parent  # where scrcpy gets unzipped
+PAGE = (Path(getattr(sys, "_MEIPASS", HERE)) / "monolith.html").read_bytes()  # read once, not per request
+IDLE_EXIT = 20  # seconds with no page open and nothing streaming before Monolith quits
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flashes on Windows
 
 RESOLUTIONS = {"1280x720", "1920x1080", "2560x1440"}
@@ -134,6 +136,7 @@ class Hub:
         self.version, self.devices, self.specs = 0, {}, {}
         self.procs, self.logs = {}, {}
         self.tracker = None
+        self.viewers, self.last_seen = 0, time.time() + 40  # extra grace while the browser starts
 
     def changed(self):
         with self.cond:
@@ -238,7 +241,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except ConnectionError:
+            pass  # the page was closed mid long-poll
 
     def do_GET(self):
         url = urlparse(self.path)
@@ -246,9 +252,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, PAGE, "text/html; charset=utf-8")
         elif url.path == "/api/state":
             since = parse_qs(url.query).get("since", ["-1"])[0]
-            if since.lstrip("-").isdigit():
-                HUB.wait(int(since))  # long-poll: answers the moment anything changes
-            self.send(200, HUB.snapshot())
+            with HUB.cond:
+                HUB.viewers += 1  # an open page always has one long-poll in flight
+            try:
+                if since.lstrip("-").isdigit():
+                    HUB.wait(int(since))  # long-poll: answers the moment anything changes
+                self.send(200, HUB.snapshot())
+            finally:
+                with HUB.cond:
+                    HUB.viewers -= 1
+                    HUB.last_seen = max(HUB.last_seen, time.time())
         else:
             self.send(404, {"error": "not found"})
 
@@ -274,11 +287,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send(400, {"error": str(e)})
 
 
+def quit_when_idle(server):
+    """The exe has no window to close: quit once the page is closed and nothing is streaming."""
+    while True:
+        time.sleep(5)
+        streaming = any(p.poll() is None for p in list(HUB.procs.values()))
+        if HUB.viewers == 0 and not streaming and time.time() - HUB.last_seen > IDLE_EXIT:
+            return server.shutdown()
+
+
 def main():
     threading.Thread(target=HUB.track, daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # localhost only, free port
+    threading.Thread(target=quit_when_idle, args=(server,), daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
-    print(f"Monolith running at {url}  (Ctrl+C to quit)")
+    print(f"Monolith running at {url}  (Ctrl+C to quit)", flush=True)
     webbrowser.open(url)
     try:
         server.serve_forever()

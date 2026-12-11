@@ -1,0 +1,59 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # publish the release
+
+env:
+  SCRCPY: scrcpy-win64-v5.0.1
+  # SHA-256 published in scrcpy's doc/windows.md
+  SCRCPY_SHA256: b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a5
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test
+        run: python -m unittest -v test_monolith
+
+      - name: Build Monolith.exe
+        run: |
+          pip install pyinstaller==6.22.3
+          pyinstaller --noconfirm --onedir --windowed --name Monolith --icon icon.ico --add-data "monolith.html;." monolith.py
+
+      - name: Bundle official scrcpy (includes adb)
+        shell: bash
+        run: |
+          curl -fsSL -o scrcpy.zip "https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/$SCRCPY.zip"
+          echo "$SCRCPY_SHA256  scrcpy.zip" | sha256sum -c -
+          unzip -q scrcpy.zip -d dist/Monolith
+          cp README.md dist/Monolith/
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path dist/Monolith -DestinationPath Monolith-win64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Monolith-win64
+          path: Monolith-win64.zip
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" Monolith-win64.zip \
+            --title "Monolith (build ${{ github.run_number }})" --target "$GITHUB_SHA" --latest \
+            --notes "Download **Monolith-win64.zip**, unzip it, and run **Monolith.exe**. Python and scrcpy are not needed; scrcpy is bundled."

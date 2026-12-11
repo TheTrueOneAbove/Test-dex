@@ -79,6 +79,8 @@
            background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238e8e93' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right .75rem center; }
   select:hover, input[type="text"]:hover { border-color: var(--line-2); }
   input::placeholder { color: var(--faint); }
+  .check { display: flex; align-items: center; gap: .55rem; margin-top: 1rem; font-size: .875rem; color: var(--ink); cursor: pointer; }
+  .check input { width: auto; accent-color: var(--accent); }
   details { margin-top: 1rem; }
   summary { cursor: pointer; font-size: .8125rem; color: var(--muted); width: fit-content; }
   summary:hover { color: var(--ink); }
@@ -192,6 +194,7 @@
         <label>Bitrate
           <select id="bitrate"><option value="auto" selected>Auto</option><option value="8">8 Mbps (light)</option><option value="16">16 Mbps</option><option value="24">24 Mbps</option><option value="40">40 Mbps (max)</option></select></label>
       </div>
+      <label class="check"><input type="checkbox" id="audio" checked> Play the phone's audio on this PC</label>
       <details id="adv">
         <summary>Advanced</summary>
         <label>Start app on launch (use if the desktop opens empty)
@@ -342,7 +345,7 @@ $("go").onclick = async () => {
   const running = state.sessions[selected]?.running;
   say(running ? "Stopping…" : "Starting…");
   const body = running ? { serial: selected } : { serial: selected, mode, res: $("res").value,
-    fps: $("fps").value, bitrate: $("bitrate").value, app: $("app").value };
+    fps: $("fps").value, bitrate: $("bitrate").value, audio: $("audio").checked ? "1" : "0", app: $("app").value };
   const r = await fetch(running ? "/api/stop" : "/api/open", { method: "POST",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
   say(r.error || (running ? "Stopped." : "Opened in its own window. Close it or press Stop to end."), !!r.error);

@@ -22,7 +22,7 @@ SERVER_VERSION = "5.0.1"  # must equal the bundled scrcpy-server exactly or the 
 REMOTE_JAR = "/data/local/tmp/monolith-server.jar"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-H264 = 0x68323634
+H264, OPUS = 0x68323634, 0x6F707573
 CONFIG, KEYFRAME, PTS_MASK = 1 << 62, 1 << 61, (1 << 61) - 1
 LAG_MS = 120       # behind the phone's clock by more than this -> catch up
 LAG_PACKETS = 3    # ...for this many packets in a row (ignores a single USB hiccup)
@@ -89,7 +89,7 @@ def resize_display(w, h):
 # ---- server launch options -------------------------------------------------------------------------------------
 def server_args(opts, scid):
     """Validated launch options -> `key=value` args for the phone-side server."""
-    a = [f"scid={scid:x}", "log_level=info", "audio=false", "control=true", "video_codec=h264",
+    a = [f"scid={scid:x}", "log_level=info", f"audio={'true' if opts['audio'] else 'false'}", "control=true", "video_codec=h264",
          "clipboard_autosync=false", "stay_awake=true", f"max_fps={opts['fps']}", f"video_bit_rate={opts['bitrate']}"]
     if opts["mode"] == "desktop":
         # flex display: the Android desktop is resized to the viewer window, like a real monitor
@@ -132,7 +132,7 @@ class Stream:
         self.dropping, self.lagging, self.lag_ms, self.last_reset = False, 0, 0.0, 0.0
         self.frames = self.nbytes = self.dropped = 0
         self.mins = deque(maxlen=6)  # per-second minimum of (arrival - capture time): the "healthy" baseline
-        self.proc = self.listener = self.video = self.ctl = None
+        self.proc = self.listener = self.video = self.audio = self.ctl = None
         self.screen_off = False
         self.clip_seq = 0
 
@@ -156,8 +156,13 @@ class Stream:
         if r.returncode:
             raise RuntimeError("adb reverse failed:\n" + (r.stderr or r.stdout).strip())
         self._spawn()
-        self.video, self.ctl = self._accept(), self._accept()  # the server connects: video first, then control
-        for s in (self.video, self.ctl):
+        # the server connects video first, then audio (only if asked for), then control
+        self.video = self._accept()
+        self.audio = self._accept() if self.opts["audio"] else None
+        self.ctl = self._accept()
+        for s in (self.video, self.audio, self.ctl):
+            if s is None:
+                continue
             s.settimeout(None)
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         name = bytes(recv_exact(self.video, 64)).split(b"\0")[0].decode(errors="replace")
@@ -165,7 +170,7 @@ class Stream:
             raise RuntimeError("The phone did not start an H.264 stream.")
         self.alive = True
         self.send(json.dumps({"k": "hello", "name": name}))
-        for target in (self._read_video, self._pump, self._read_control):
+        for target in (self._read_video, self._pump, self._read_control, self._read_audio):
             threading.Thread(target=target, daemon=True).start()
         if self.opts["mode"] == "mirror":
             self.screen_off = True
@@ -300,6 +305,25 @@ class Stream:
             pass
         self._ended("")
 
+    # -- audio: phone -> viewer --------------------------------------------------------------------------------
+    def _read_audio(self):
+        """Opus packets go straight to the viewer, which keeps its own small, self-trimming buffer."""
+        if not self.audio:
+            return
+        try:
+            codec = struct.unpack(">I", recv_exact(self.audio, 4))[0]
+            if codec != OPUS:  # 0: the phone could not capture audio (e.g. Android 10 or older), 1: error
+                self.send(json.dumps({"k": "audio", "on": False, "why": "This phone can't share its audio (needs Android 11+)."
+                                      if codec == 0 else "The phone could not start audio capture."}))
+                return
+            self.send(json.dumps({"k": "audio", "on": True}))
+            while self.alive:
+                flags, size = struct.unpack(">QI", recv_exact(self.audio, 12))
+                data = recv_exact(self.audio, size)
+                self.send(b"\x03" + (b"\x01" if flags & CONFIG else b"\x00") + bytes(data))
+        except (OSError, EOFError):
+            pass  # audio ending must never end the video; the video thread decides when the session is over
+
     # -- control: viewer -> phone ------------------------------------------------------------------------------
     def ctl_send(self, data):
         try:
@@ -361,7 +385,7 @@ class Stream:
             self.ctl_send(display_power(True))
         with self.cond:
             self.cond.notify_all()
-        for s in (self.video, self.ctl, self.listener):
+        for s in (self.video, self.audio, self.ctl, self.listener):
             try:
                 s.close()
             except (OSError, AttributeError):

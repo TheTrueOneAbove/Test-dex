@@ -4,6 +4,8 @@ Your Android phone's desktop, in its own window on your PC. It replaces Samsung'
 
 - **Desktop:** a separate Android desktop that resizes with the window, like a monitor. Your phone stays usable.
 - **Mirror:** shows the phone's screen and turns the phone's display off to save battery.
+- **Audio:** the phone's sound plays on your PC (Android 11 or newer) and is muted on the phone. You can switch it off
+  in the panel or mute it from the viewer.
 - **Device:** reads your phone's specs once when it connects.
 - **Appearance:** pick an accent color.
 
@@ -28,6 +30,8 @@ Monolith never queues.
 - Every packet is timed against the phone's own capture clock. If arrival falls more than 120 ms behind, or the
   viewer backs up, Monolith drops the stale pictures, asks the phone for a fresh keyframe and resumes live.
 - The viewer decodes with `optimizeForLatency` and draws only the newest decoded frame.
+- Audio is Opus, decoded in the viewer into a small buffer that trims itself: it waits for 50 ms, and if it ever
+  holds more than 140 ms it skips ahead, so sound can't drift behind either.
 - Video is decoded on the GPU when your PC has one, and each frame is copied only a few times in Python.
   At 40 Mbps and 120 fps the relay uses about 5% of one CPU core.
 
@@ -57,10 +61,9 @@ Install Python 3 and scrcpy 5.0.1 (`winget install --exact Genymobile.scrcpy`), 
 | Keyboard | Real key presses; other layouts and symbols (é, ü) are typed as text |
 | Ctrl+V | Pastes your PC clipboard text onto the phone |
 | Window edge | Resizing the window resizes the Android desktop (Desktop mode) |
-| Bottom edge | Back, Home, Recents, Notifications, performance stats, full screen |
+| Bottom edge | Back, Home, Recents, Notifications, mute, performance stats, full screen |
 
-**Not yet:** phone audio on the PC (sound still plays on the phone), and copying from the phone to the PC clipboard.
-Ctrl+V pastes your PC clipboard onto the phone.
+**Not yet:** copying from the phone to the PC clipboard. Ctrl+V pastes your PC clipboard onto the phone.
 
 Tests: `python -m unittest test_monolith`. Every push to `main` builds `Monolith-win64.zip` on GitHub Actions
 and publishes it as the latest release.

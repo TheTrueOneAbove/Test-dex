@@ -43,7 +43,7 @@ class Options(unittest.TestCase):
         o = parse_opts({"serial": "R5", "mode": "desktop"})
         self.assertEqual((o["res"], o["fps"], o["dpi"], o["bitrate"]), ("1920x1080", "60", 160, 14929920))
         a = stream.server_args(o, 0xABC)
-        for want in ("scid=abc", "video_codec=h264", "audio=false", "new_display=1920x1080/160", "flex_display=true",
+        for want in ("scid=abc", "video_codec=h264", "audio=true", "new_display=1920x1080/160", "flex_display=true",
                      "max_fps=60", "video_bit_rate=14929920"):
             self.assertIn(want, a)
 
@@ -53,6 +53,13 @@ class Options(unittest.TestCase):
         self.assertIn("max_size=1280", a)
         self.assertIn("video_bit_rate=24000000", a)
         self.assertFalse(any(x.startswith("new_display") for x in a))
+
+    def test_audio_option(self):
+        on = lambda **kw: parse_opts({"serial": "R5", "mode": "desktop", **kw})
+        self.assertTrue(on()["audio"])                       # default: phone audio plays on the PC
+        self.assertFalse(on(audio="0")["audio"])
+        self.assertIn("audio=true", stream.server_args(on(), 1))
+        self.assertIn("audio=false", stream.server_args(on(audio="0"), 1))
 
     def test_rejects_bad_input(self):
         for bad in ({"mode": "x"}, {"res": "9x9"}, {"fps": "1"}, {"bitrate": "9999"},
@@ -124,6 +131,8 @@ class WebSocketFraming(unittest.TestCase):
 class FakePhone:
     """Speaks scrcpy v5.0.1's wire protocol to a Stream, in place of adb + the phone."""
 
+    audio_codec = stream.OPUS  # 0 = the phone says it cannot capture audio
+
     def __init__(self, st):
         self.st, self.control = st, bytearray()
         st._spawn = self.spawn
@@ -132,8 +141,11 @@ class FakePhone:
         self.st.proc = type("P", (), {"poll": lambda s: None, "terminate": lambda s: None})()
         self.st.log = []
         port = self.st.listener.getsockname()[1]
-        self.video, self.ctl = socket.create_connection(("127.0.0.1", port)), None
+        self.video, self.audio, self.ctl = socket.create_connection(("127.0.0.1", port)), None, None
         self.video.sendall(b"Pixel 9".ljust(64, b"\0") + struct.pack(">I", stream.H264))
+        if self.st.opts["audio"]:  # order on the wire: video, audio, control
+            self.audio = socket.create_connection(("127.0.0.1", port))
+            self.audio.sendall(struct.pack(">I", self.audio_codec))
         self.ctl = socket.create_connection(("127.0.0.1", port))
         threading.Thread(target=self._drain, daemon=True).start()
 
@@ -146,6 +158,9 @@ class FakePhone:
 
     def session(self, w, h):
         self.video.sendall(struct.pack(">III", 1 << 31, w, h))
+
+    def audio_packet(self, data, config=False):
+        self.audio.sendall(struct.pack(">QI", stream.CONFIG if config else 0, len(data)) + data)
 
     def packet(self, data, pts_us, key=False, config=False):
         flags = stream.CONFIG if config else (pts_us | (stream.KEYFRAME if key else 0))
@@ -220,6 +235,39 @@ class StreamProtocol(unittest.TestCase):
         self.st.handle({"t": "paste", "s": "héllo"})
         want = stream.set_clipboard(1, "héllo")
         self.wait(lambda: bytes(self.phone.control).endswith(want), "clipboard bytes")
+
+    def test_audio_is_relayed_with_config_flagged(self):
+        self.phone.audio_packet(b"OpusHead....", config=True)
+        self.phone.audio_packet(b"frame1")
+        self.wait(lambda: b"\x03\x00frame1" in self.out, "audio frame")
+        self.assertIn(b"\x03\x01OpusHead....", self.out)
+        self.assertIn('{"k": "audio", "on": true}', self.out)
+
+    def test_audio_off_when_phone_cannot_capture(self):
+        # a second stream whose phone answers "codec 0": video must carry on, viewer is told why
+        self.st.stop()
+        out = []
+        st = stream.Stream("adb", "j", "R5", parse_opts({"serial": "R5", "mode": "desktop"}), out.append, lambda: None)
+        FakePhone.audio_codec = 0
+        try:
+            FakePhone(st)
+            st.start()
+            self.wait(lambda: any(isinstance(m, str) and '"audio"' in m and '"on": false' in m for m in out), "audio off notice")
+            self.assertTrue(st.alive)  # the video session is still up
+        finally:
+            FakePhone.audio_codec = stream.OPUS
+            st.stop()
+
+    def test_no_audio_socket_when_disabled(self):
+        self.st.stop()
+        st = stream.Stream("adb", "j", "R5", parse_opts({"serial": "R5", "mode": "desktop", "audio": "0"}), [].append, lambda: None)
+        phone = FakePhone(st)
+        st.start()
+        try:
+            self.assertIsNone(st.audio)
+            self.assertIsNone(phone.audio)
+        finally:
+            st.stop()
 
     def test_stats_report(self):
         self.st.frames = 60

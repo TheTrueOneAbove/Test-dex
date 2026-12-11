@@ -20,15 +20,15 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 # What each preset sets. flow = "Flow scale" %: how sharp the motion estimate is (more = better picture, heavier on the GPU).
 FIELDS = ("mode", "multiplier", "target", "flow", "perf", "capture")
-PRESETS = {
-    "quality": dict(label="Quality", cost="Medium", mode="FIXED", multiplier=2, target=60, flow=100, perf=False, capture="WGC",
-                    note="2x at full motion detail. Cleanest picture; keep your GPU under ~90% busy."),
-    "balanced": dict(label="Balanced", cost="Light", mode="FIXED", multiplier=2, target=60, flow=75, perf=False, capture="WGC",
-                     note="2x with slightly reduced motion detail. The one to leave on."),
-    "performance": dict(label="Performance", cost="Very light", mode="FIXED", multiplier=2, target=60, flow=50, perf=True, capture="DXGI",
-                        note="2x with the lighter model and half motion detail. Small artifacts, big saving."),
+PRESETS = {  # ordered from least to most demanding
     "potato": dict(label="Potato", cost="Minimal", mode="FIXED", multiplier=2, target=60, flow=25, perf=True, capture="DXGI",
                    note="Cheapest possible: lighter model, quarter motion detail. For weak or integrated GPUs."),
+    "performance": dict(label="Performance", cost="Very light", mode="FIXED", multiplier=2, target=60, flow=50, perf=True, capture="DXGI",
+                        note="2x with the lighter model and half motion detail. Small artifacts, big saving."),
+    "balanced": dict(label="Balanced", cost="Light", mode="FIXED", multiplier=2, target=60, flow=75, perf=False, capture="WGC",
+                     note="2x with slightly reduced motion detail. The one to leave on."),
+    "quality": dict(label="Quality", cost="Medium", mode="FIXED", multiplier=2, target=60, flow=100, perf=False, capture="WGC",
+                    note="2x at full motion detail. Cleanest picture; keep your GPU under ~90% busy."),
     "jensen": dict(label="Jensen Huang", cost="Extreme", mode="FIXED", multiplier=4, target=60, flow=100, perf=False, capture="WGC",
                    note="4x: three of every four frames are generated. Full detail, heaviest model. Needs a big GPU and "
                         "a steady base frame rate; the more you buy, the more you save."),

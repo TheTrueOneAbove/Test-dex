@@ -279,6 +279,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, CAPTURE, "text/html; charset=utf-8")
         elif url.path == "/ws":
             self.serve_stream(parse_qs(url.query))
+        elif url.path == "/api/devices":
+            self.send(200, {"devices": load_devices()})
         elif url.path == "/api/lsfg":
             self.send(200, lsfg.status())
         elif url.path == "/api/state":
@@ -377,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/capture":  # HDMI capture card: no phone connection needed, the PC just reads the card
                 app_window(f"http://{self.headers['Host']}/capture", "1280,760")
                 return self.send(200, {"ok": True})
+            if self.path == "/api/devices":
+                return self.send(200, devices_action(body))
             if self.path == "/api/lsfg":
                 return self.send(200, self.lsfg_action(body))
             serial = body.get("serial")
@@ -395,6 +399,44 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, {"ok": True})
         except (ValueError, KeyError, json.JSONDecodeError, OSError, RuntimeError) as e:
             self.send(400, {"error": str(e)})
+
+
+def devices_file():
+    return lsfg.config_file().with_name("devices.json")
+
+
+def load_devices():
+    try:
+        return json.loads(devices_file().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_devices(data):
+    f = devices_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(data))
+
+
+def devices_action(body):
+    """Saved devices: each phone's launch options and frame-gen preset, kept on disk so they survive restarts."""
+    data, serial = load_devices(), str(body.get("serial", ""))[:64]
+    if not serial:
+        raise ValueError("No device.")
+    if body.get("action") == "delete":
+        data.pop(serial, None)
+    elif body.get("action") == "save":
+        o = body.get("options") or {}
+        parse_opts({**o, "serial": serial})  # raises ValueError on anything invalid
+        preset = body.get("preset")
+        if preset not in lsfg.PRESETS:
+            preset = None
+        data[serial] = {"name": str(body.get("name", ""))[:80] or serial, "preset": preset,
+                        "options": {k: str(o.get(k, "")) for k in ("mode", "res", "fps", "bitrate", "audio", "app")}}
+    else:
+        raise ValueError("Unknown action.")
+    save_devices(data)
+    return {"ok": True, "devices": data}
 
 
 def quit_when_idle(server):

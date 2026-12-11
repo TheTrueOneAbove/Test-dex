@@ -81,7 +81,7 @@ and publishes it as the latest release.
 
 ## HDMI capture card (no streaming at all)
 
-Panel → Desktop → *HDMI capture card*. Phone USB-C → HDMI adapter → a USB capture card in the PC: the picture is displayed
+Panel → *Capture*. Phone USB-C → HDMI adapter → a USB capture card in the PC: the picture is displayed
 untouched at the card's own frame rate, with nothing encoded on the phone. It needs a phone that outputs video over USB-C
 and a capture card. This window is view-only; use the phone's own mouse/keyboard, or Wi-Fi adb for the other features.
 
@@ -92,10 +92,10 @@ The **Frame gen** tab launches the Lossless Scaling you bought (found through St
 
 | Preset | Mode | Flow scale | Performance mode | GPU cost |
 | --- | --- | --- | --- | --- |
-| Quality | Fixed 2x | 100% | off | medium |
-| Balanced | Fixed 2x | 75% | off | light |
-| Performance | Fixed 2x | 50% | on | very light |
 | Potato | Fixed 2x | 25% | on | minimal |
+| Performance | Fixed 2x | 50% | on | very light |
+| Balanced | Fixed 2x | 75% | off | light |
+| Quality | Fixed 2x | 100% | off | medium |
 | Jensen Huang | Fixed 4x | 100% | off | extreme |
 
 Lossless Scaling has no API, so Monolith edits its `Settings.xml`: Lossless Scaling must be closed, a backup is made first

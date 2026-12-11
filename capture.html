@@ -12,6 +12,9 @@
   select, button { font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 0; border-radius: .5rem; padding: .4rem .7rem; }
   button { cursor: pointer; } button:active { transform: scale(.96); }
   #msg { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 2rem; color: #aeaeb2; pointer-events: none; }
+  #hint { position: fixed; left: 50%; bottom: 2.2rem; transform: translateX(-50%); padding: .5rem .9rem; border-radius: .6rem; background: rgba(28,28,30,.85); color: #ffd60a; font-size: .8125rem; }
+  #tap { position: fixed; inset: 0; margin: auto; width: 12rem; height: 3rem; border-radius: .7rem; background: #0a84ff; color: #fff; font-weight: 600; }
+  [hidden] { display: none !important; }
   #hud { position: fixed; left: .75rem; bottom: .6rem; font: .75rem ui-monospace, Consolas, monospace; color: #d1d1d6; }
   @media (prefers-reduced-motion: reduce) { #bar { transition: none; } }
   @media (prefers-reduced-transparency: reduce) { #bar { background: #1c1c1e; backdrop-filter: none; } }
@@ -21,36 +24,76 @@
 <div id="msg"><div><h2 id="t">Looking for a capture card…</h2><p id="d"></p></div></div>
 <div id="bar"><select id="dev" aria-label="Capture device"></select><button id="full">Full screen</button></div>
 <div id="hud"></div>
+<div id="hint" hidden>Under 50 fps: set DeX's external screen to 1920×1080 on the phone. A 4K signal usually comes out of a capture card at 30 fps.</div>
+<button id="tap" hidden>Click to start</button>
 <script>
 const $ = (id) => document.getElementById(id), v = $("v");
-let stream, hideTimer;
+let stream, hideTimer, openId = "", gen = 0;
 const say = (t, d = "") => { $("t").textContent = t; $("d").textContent = d; $("msg").hidden = !t; };
 
-async function open(deviceId) {
-  stream?.getTracks().forEach((t) => t.stop());
-  // ask for the best the card offers: 1080p60 first; the browser falls back to what the card can do
-  const video = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 }, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) };
-  try { stream = await navigator.mediaDevices.getUserMedia({ video, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-  catch { stream = await navigator.mediaDevices.getUserMedia({ video }); }   // a card with no audio input still works
-  v.srcObject = stream; say("");
-  const s = stream.getVideoTracks()[0].getSettings();
-  $("hud").textContent = `${s.width}×${s.height} @ ${Math.round(s.frameRate || 0)} fps`;
+// Which device is the capture card? Rank by name: capture-card names first, built-in webcams last.
+const GOOD = /usb.?3?\.?0?.?video|hdmi|capture|ms21|ms2130|uvc|cam ?link|elgato|avermedia|game/i;
+const BAD = /integrated|webcam|facetime|ir camera|infrared|virtual|obs|snap|droidcam|hd camera|front|rear/i;
+const rank = (d) => GOOD.test(d.label) ? 0 : BAD.test(d.label) ? 2 : 1;
+const base = (l) => l.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*/i, "").trim().toLowerCase();
+
+// The card's own audio input (never the PC microphone): same hardware group, else a matching name.
+function audioFor(cam, inputs) {
+  const same = inputs.find((a) => a.groupId && a.groupId === cam.groupId);
+  if (same) return same;
+  const b = base(cam.label);
+  return b ? inputs.find((a) => a.label.toLowerCase().includes(b) || (base(a.label) && b.includes(base(a.label)))) : undefined;
 }
-async function list() {
-  const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
-  $("dev").replaceChildren(...cams.map((d, i) => Object.assign(document.createElement("option"), { value: d.deviceId, textContent: d.label || `Device ${i + 1}` })));
-  return cams;
+
+async function devices() {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  return { cams: all.filter((d) => d.kind === "videoinput").sort((a, b) => rank(a) - rank(b)), mics: all.filter((d) => d.kind === "audioinput") };
 }
-(async () => {
+async function permission() {   // labels and group ids only appear after permission, and audio ones need audio asked for too
+  try { (await navigator.mediaDevices.getUserMedia({ video: true, audio: true })).getTracks().forEach((t) => t.stop()); }
+  catch { (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks().forEach((t) => t.stop()); }
+}
+
+let frames = 0, slow = 0, shown = "";
+async function open(cam, mics) {
+  const mine = ++gen;
+  stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+  const video = { deviceId: { exact: cam.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } };
+  const mic = audioFor(cam, mics);
+  const off = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  try { stream = await navigator.mediaDevices.getUserMedia({ video, ...(mic ? { audio: { deviceId: { exact: mic.deviceId }, ...off } } : {}) }); }
+  catch (e) { if (!mic) throw e; stream = await navigator.mediaDevices.getUserMedia({ video }); }
+  if (mine !== gen) return stream.getTracks().forEach((t) => t.stop());
+  openId = cam.deviceId; localStorage.setItem("capCard", cam.deviceId); $("dev").value = cam.deviceId;
+  stream.getVideoTracks()[0].onended = () => reopen();   // unplugged or taken by another app
+  v.srcObject = stream; v.muted = !stream.getAudioTracks().length; say("");
+  try { await v.play(); $("tap").hidden = true; } catch { $("tap").hidden = false; }
+  const s = stream.getVideoTracks()[0].getSettings(); shown = `${s.width}×${s.height}`; frames = 0; slow = 0; hud(); $("hint").hidden = true;
+}
+function hud(fps) { $("hud").textContent = `${shown}${fps ? ` @ ${fps} fps` : ""}${stream?.getAudioTracks().length ? " · audio" : " · no audio"}`; }
+
+// measured frame rate (what the card really delivers), not the one we asked for
+setInterval(() => {
+  if (!stream) return;
+  const fps = frames; frames = 0; hud(fps);
+  slow = fps && fps < 50 ? slow + 1 : 0;
+  $("hint").hidden = slow < 4;   // set DeX's external screen to 1920x1080: a 4K signal comes out of cheap cards at 30 fps
+}, 1000);
+(function count() { v.requestVideoFrameCallback ? v.requestVideoFrameCallback(() => { frames++; count(); }) : setTimeout(count, 100); })();
+
+async function reopen() {
   try {
-    await (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks().forEach((t) => t.stop());   // grants permission so labels show
-    const cams = await list();
-    if (!cams.length) return say("No capture card found", "Plug the card in, then reopen this window.");
-    await open(cams[0].deviceId);
-  } catch (e) { say("Can't open the capture card", e.name === "NotAllowedError" ? "Allow camera access for this window." : String(e.message || e)); }
-})();
-$("dev").onchange = (e) => open(e.target.value).catch((x) => say("Can't open that device", String(x.message || x)));
-navigator.mediaDevices?.addEventListener("devicechange", list);
+    const { cams, mics } = await devices(); $("dev").replaceChildren(...cams.map((d, i) => Object.assign(document.createElement("option"), { value: d.deviceId, textContent: d.label || `Device ${i + 1}` })));
+    if (!cams.length) { stream = null; return say("No capture card found", "Plug the card in. This window reconnects by itself."); }
+    const want = localStorage.getItem("capCard"), cam = cams.find((d) => d.deviceId === want) || cams[0];
+    if (stream?.active && stream.getVideoTracks()[0]?.readyState === "live" && cams.some((d) => d.deviceId === openId)) { $("dev").value = openId; return; }
+    await open(cam, mics);
+  } catch (e) { say("Can't open the capture card", e.name === "NotAllowedError" ? "Allow camera access for this window." : e.name === "NotReadableError" ? "Another app is using the card (OBS, Teams...). Close it." : String(e.message || e)); }
+}
+(async () => { try { await permission(); } catch (e) { return say("Can't open the capture card", e.name === "NotAllowedError" ? "Allow camera access for this window." : String(e.message || e)); } reopen(); })();
+$("dev").onchange = async (e) => { localStorage.setItem("capCard", e.target.value); const { cams, mics } = await devices(); const c = cams.find((d) => d.deviceId === e.target.value); c && open(c, mics).catch((x) => say("Can't open that device", String(x.message || x))); };
+navigator.mediaDevices?.addEventListener("devicechange", () => setTimeout(reopen, 400));
+$("tap").onclick = () => v.play().then(() => $("tap").hidden = true);
 $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 addEventListener("pointermove", () => { $("bar").classList.remove("hide"); clearTimeout(hideTimer); hideTimer = setTimeout(() => $("bar").classList.add("hide"), 2500); });
 </script></body></html>

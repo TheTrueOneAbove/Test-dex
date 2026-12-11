@@ -1,4 +1,5 @@
 import tempfile
+import os
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -217,7 +218,10 @@ class LosslessScaling(unittest.TestCase):
             self.lsfg.clean(p)
         P = self.lsfg.PRESETS
         self.assertGreater(P["jensen"]["multiplier"], P["quality"]["multiplier"])
-        self.assertEqual([P[k]["flow"] for k in ("quality", "balanced", "performance", "potato")], [100, 75, 50, 25])
+        self.assertEqual(list(P), ["potato", "performance", "balanced", "quality", "jensen"])   # least to most demanding
+        self.assertEqual([P[k]["flow"] for k in P], [25, 50, 75, 100, 100])
+        cost = lambda p: (p["multiplier"], p["flow"], not p["perf"])
+        self.assertEqual(list(P), sorted(P, key=lambda k: cost(P[k])))
         self.assertTrue(P["performance"]["perf"] and P["potato"]["perf"] and not P["jensen"]["perf"])
 
     def test_clean_rejects_bad_values(self):
@@ -265,6 +269,33 @@ class LosslessScaling(unittest.TestCase):
         (self.dir / "evil.exe").write_bytes(b"")
         self.assertTrue(self.lsfg.valid_exe(self.dir / "LosslessScaling.exe"))
         self.assertFalse(self.lsfg.valid_exe(self.dir / "evil.exe"))
+
+
+
+class SavedDevices(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self._env = os.environ.get("APPDATA")
+        os.environ["APPDATA"] = tempfile.mkdtemp()
+
+    def tearDown(self):
+        os.environ.pop("APPDATA") if self._env is None else os.environ.__setitem__("APPDATA", self._env)
+
+    def test_save_load_delete(self):
+        import monolith
+        o = {"mode": "mirror", "res": "1280x720", "fps": "60", "bitrate": "auto", "audio": "0", "app": ""}
+        out = monolith.devices_action({"action": "save", "serial": "R5", "name": "S25", "options": o, "preset": "jensen"})
+        self.assertEqual(out["devices"]["R5"]["preset"], "jensen")
+        self.assertEqual(monolith.load_devices()["R5"]["options"]["mode"], "mirror")
+        monolith.devices_action({"action": "delete", "serial": "R5"})
+        self.assertEqual(monolith.load_devices(), {})
+
+    def test_rejects_bad_options_and_unknown_preset_is_dropped(self):
+        import monolith
+        with self.assertRaises(ValueError):
+            monolith.devices_action({"action": "save", "serial": "R5", "options": {"mode": "nope"}})
+        out = monolith.devices_action({"action": "save", "serial": "R5", "options": {"mode": "desktop"}, "preset": "bogus"})
+        self.assertIsNone(out["devices"]["R5"]["preset"])
 
 
 class StreamProtocol(unittest.TestCase):

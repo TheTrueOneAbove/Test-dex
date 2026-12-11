@@ -36,6 +36,8 @@
   #bar button:hover { background: rgba(255,255,255,.1); color: #fff; }
   #bar button:active { transform: scale(.92); }
   #bar button[aria-pressed="true"] { color: var(--accent); }
+  #bar button[hidden] { display: none; }
+  #b-mute[aria-pressed="true"] #wave { display: none; }
   #bar svg { width: 1.15rem; height: 1.15rem; }
   #bar .sep { width: 1px; margin: .4rem .2rem; background: rgba(255,255,255,.12); }
   #hud { position: fixed; top: .6rem; left: .6rem; padding: .35rem .6rem; border-radius: .5rem; background: rgba(0,0,0,.6);
@@ -57,6 +59,7 @@
   <button data-nav="recents" title="Recent apps" aria-label="Recent apps"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4" y="4" width="12" height="12" rx="2.5"/></svg></button>
   <span class="sep"></span>
   <button data-nav="notif" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5 1.5 5h-13S5 12 5 8zM8.5 16a1.6 1.6 0 0 0 3 0"/></svg></button>
+  <button id="b-mute" title="Mute phone audio" aria-label="Mute phone audio" aria-pressed="false" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8v4h3l4 3.5v-11L6 8z"/><path id="wave" d="M13 7.5a3.5 3.5 0 0 1 0 5M15 5.5a6.5 6.5 0 0 1 0 9"/></svg></button>
   <button id="b-stats" title="Show performance" aria-label="Show performance" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15l4-5 3 3 6-8"/></svg></button>
   <button id="b-full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4"/></svg></button>
 </div>
@@ -96,12 +99,14 @@ sock.onmessage = (ev) => {
     vw = (b[1] << 8) | b[2]; vh = (b[3] << 8) | b[4];
     needKey = true; fitDisplay();
   } else if (b[0] === 2) decode(b[1] === 1, b.subarray(2));
+  else if (b[0] === 3) hear(b[1] === 1, b.subarray(2));
 };
 
 function control(m) {
   if (m.k === "hello") document.title = m.name ? `${m.name} · Monolith` : "Monolith";
   else if (m.k === "error") { ended = true; status("Stream stopped", m.text, { error: true, retry: true }); }
   else if (m.k === "stats") stats(m);
+  else if (m.k === "audio") { audioOn = m.on; $("b-mute").hidden = !m.on; if (m.on) startAudio(); else audioNote = m.why; }
 }
 
 /* ---------- decode: hardware H.264, newest frame wins ---------- */
@@ -156,12 +161,79 @@ function decode(key, data) {
 if (typeof VideoDecoder === "undefined") status("This browser can't decode video", "Open Monolith in Microsoft Edge or Chrome.", { error: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { needKey = true; send({ t: "sync" }); } });
 
+/* ---------- audio: Opus -> small self-trimming buffer -> speakers ---------- */
+let audioOn = false, audioNote = "", audioMs = 0, actx = null, node = null, adec = null, gain = null, opusHead = null;
+const WORKLET = `
+class Ring extends AudioWorkletProcessor {
+  constructor() {
+    super(); this.cap = 48000; this.l = new Float32Array(this.cap); this.r = new Float32Array(this.cap);
+    this.rd = 0; this.wr = 0; this.n = 0; this.playing = false; this.t = 0;
+    this.port.onmessage = ({ data: [l, r] }) => {
+      for (let i = 0; i < l.length; i++) {
+        if (this.n === this.cap) { this.rd = (this.rd + 1) % this.cap; this.n--; }       // never block: overwrite oldest
+        this.l[this.wr] = l[i]; this.r[this.wr] = r[i]; this.wr = (this.wr + 1) % this.cap; this.n++;
+      }
+      const max = 0.14 * sampleRate;                                                    // >140 ms queued = we are behind:
+      if (this.n > max) { const drop = Math.floor(this.n - 0.07 * sampleRate); this.rd = (this.rd + drop) % this.cap; this.n -= drop; }   // skip to 70 ms
+    };
+  }
+  process(_, out) {
+    const [L, R] = out[0]; const need = L.length;
+    if (!this.playing && this.n >= 0.05 * sampleRate) this.playing = true;              // prefill 50 ms: rides out USB/network jitter
+    if (this.playing && this.n < need) this.playing = false;                            // underrun: rebuffer, play silence
+    if (this.playing) for (let i = 0; i < need; i++) { L[i] = this.l[this.rd]; R[i] = this.r[this.rd]; this.rd = (this.rd + 1) % this.cap; this.n--; }
+    if ((this.t += need) >= sampleRate / 2) { this.t = 0; this.port.postMessage(Math.round(this.n / sampleRate * 1000)); }
+    return true;
+  }
+}
+registerProcessor("ring", Ring);`;
+
+async function startAudio() {
+  if (actx || typeof AudioDecoder === "undefined") return;
+  try {
+    actx = new AudioContext({ latencyHint: "interactive", sampleRate: 48000 });
+    await actx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+    node = new AudioWorkletNode(actx, "ring", { numberOfInputs: 0, outputChannelCount: [2] });
+    node.port.onmessage = (e) => { audioMs = e.data; };
+    gain = actx.createGain(); node.connect(gain).connect(actx.destination);
+    const resume = () => actx.state === "suspended" && actx.resume();    // browsers may need one click before sound
+    resume(); for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, resume);
+    if (opusHead) openAudioDecoder();
+  } catch (e) { audioOn = false; audioNote = e.message; $("b-mute").hidden = true; console.warn("audio", e); }
+}
+
+function openAudioDecoder() {
+  adec?.state === "configured" && adec.close();
+  adec = new AudioDecoder({
+    output: (ad) => {
+      const l = new Float32Array(ad.numberOfFrames), r = new Float32Array(ad.numberOfFrames);
+      ad.copyTo(l, { planeIndex: 0, format: "f32-planar" });
+      ad.copyTo(ad.numberOfChannels > 1 ? r : l, { planeIndex: ad.numberOfChannels > 1 ? 1 : 0, format: "f32-planar" });
+      ad.close(); node?.port.postMessage([l, r], [l.buffer, r.buffer]);
+    },
+    error: (e) => console.warn("audio decoder", e.message),
+  });
+  adec.configure({ codec: "opus", sampleRate: 48000, numberOfChannels: 2, description: opusHead });
+}
+
+let atime = 0;
+function hear(config, data) {
+  if (config) { opusHead = data.slice(); if (node) openAudioDecoder(); return; }
+  if (!adec || adec.state !== "configured" || actx?.state === "suspended" && adec.decodeQueueSize > 10) return;
+  adec.decode(new EncodedAudioChunk({ type: "key", timestamp: (atime += 20000), data }));
+}
+$("b-mute").onclick = (e) => {
+  const mute = gain.gain.value !== 0; gain.gain.value = mute ? 0 : 1;
+  e.currentTarget.setAttribute("aria-pressed", mute); e.currentTarget.title = mute ? "Unmute phone audio" : "Mute phone audio";
+};
+
 /* ---------- stats ---------- */
 let last = performance.now();
 function stats(s) {
   const now = performance.now(), dt = (now - last) / 1000; last = now;
   const shown = Math.round(drawn / dt), dec_ = Math.round(decoded / dt); drawn = decoded = 0;
-  $("hud").textContent = `${shown} fps shown · ${dec_} decoded\n${s.mbps} Mbps · ${s.w}×${s.h}\nlatency drift ${s.lag} ms · dropped ${s.dropped}`;
+  $("hud").textContent = `${shown} fps shown · ${dec_} decoded\n${s.mbps} Mbps · ${s.w}×${s.h}\nlatency drift ${s.lag} ms · dropped ${s.dropped}\n`
+    + (audioOn ? `audio ${audioMs} ms buffered` : "audio off" + (audioNote ? ` (${audioNote})` : ""));
 }
 $("b-stats").onclick = (e) => {
   const on = $("hud").hidden; $("hud").hidden = !on; e.currentTarget.setAttribute("aria-pressed", on);

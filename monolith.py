@@ -119,6 +119,7 @@ def parse_opts(q):
     q = {k: v[0] if isinstance(v, list) else v for k, v in q.items()}  # parse_qs gives lists, JSON gives scalars
     mode, res, fps = q.get("mode"), q.get("res", "1920x1080"), str(q.get("fps", "60"))
     bitrate, app = str(q.get("bitrate", "auto")), (q.get("app") or "").strip()
+    audio = str(q.get("audio", "1")).lower() in ("1", "true")
     if mode not in ("desktop", "mirror") or res not in RESOLUTIONS or fps not in FPS or bitrate not in BITRATES:
         raise ValueError("invalid option")
     if app and not PACKAGE.match(app):
@@ -126,7 +127,7 @@ def parse_opts(q):
     w, h = map(int, res.split("x"))
     # ~0.12 bits per pixel per frame: sharp but light enough that a busy phone's encoder keeps up
     bps = int(bitrate) * 1_000_000 if bitrate != "auto" else int(w * h * int(fps) * 0.12)
-    return {"serial": q.get("serial"), "mode": mode, "res": res, "fps": fps, "bitrate": bps, "app": app,
+    return {"serial": q.get("serial"), "mode": mode, "res": res, "fps": fps, "bitrate": bps, "app": app, "audio": audio,
             "dpi": round(h * 160 / 1080)}  # desktop-sized UI at any resolution
 
 
@@ -138,7 +139,8 @@ def app_window(url, size):
                    ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe")]
     for exe in candidates:
         if exe and Path(exe).is_file():
-            subprocess.Popen([str(exe), f"--app={url}", f"--window-size={size}"], stdout=subprocess.DEVNULL,
+            # autoplay flag: the phone's audio must start without the user having to click the window first
+            subprocess.Popen([str(exe), f"--app={url}", f"--window-size={size}", "--autoplay-policy=no-user-gesture-required"], stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
             return
     webbrowser.open(url)

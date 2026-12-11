@@ -230,11 +230,17 @@ const usChar = (code) => /^Key[A-Z]$/.test(code) ? code[3].toLowerCase() : /^Dig
 
 function onKey(e, action) {
   if (!vw) return;
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") return;   // let the browser raise a paste event (see below)
   const c = KC[e.code], us = usChar(e.code), printable = e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
   const sameAsUS = us === undefined || (e.shiftKey ? e.key.toLowerCase() : e.key) === us || e.key.toLowerCase() === us;
   if (c !== undefined && !(printable && !sameAsUS)) { e.preventDefault(); send({ t: "k", a: action, c, m: meta(e), r: e.repeat ? 1 : 0 }); }
   else if (printable) { e.preventDefault(); if (action === 0) send({ t: "txt", s: e.key }); }
 }
+// Ctrl+V: send what is on the PC clipboard (the phone's own clipboard is not touched until you paste)
+addEventListener("paste", (e) => {
+  const s = e.clipboardData?.getData("text/plain");
+  if (s && vw) { e.preventDefault(); send({ t: "paste", s }); }
+});
 addEventListener("keydown", (e) => onKey(e, 0));
 addEventListener("keyup", (e) => onKey(e, 1));
 

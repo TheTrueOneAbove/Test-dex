@@ -60,6 +60,11 @@ def scroll(x, y, w, h, hscroll, vscroll, buttons=0):  # scroll amounts are in [-
     return struct.pack(">BiiHHhhi", 3, x, y, w, h, _fixed_i16(hscroll / 16), _fixed_i16(vscroll / 16), buttons)
 
 
+def set_clipboard(seq, s, paste=True):  # puts s on the phone's clipboard and (paste=True) pastes it
+    b = s.encode()[:(1 << 18) - 14]
+    return struct.pack(">BQBI", 9, seq, 1 if paste else 0, len(b)) + b
+
+
 def expand_notifications():
     return b"\x05"
 
@@ -129,6 +134,7 @@ class Stream:
         self.mins = deque(maxlen=6)  # per-second minimum of (arrival - capture time): the "healthy" baseline
         self.proc = self.listener = self.video = self.ctl = None
         self.screen_off = False
+        self.clip_seq = 0
 
     # -- startup ------------------------------------------------------------------------------------------------
     def start(self):
@@ -326,6 +332,9 @@ class Stream:
                 self.ctl_send(scroll(int(m["x"]), int(m["y"]), w, h, float(m.get("h", 0)), float(m["v"])))
             elif t == "txt":
                 self.ctl_send(text(str(m["s"])))
+            elif t == "paste":  # the PC's clipboard text, from the viewer's paste event
+                self.clip_seq += 1
+                self.ctl_send(set_clipboard(self.clip_seq, str(m["s"])))
             elif t == "nav":
                 code = {"back": KEY_BACK, "home": KEY_HOME, "recents": KEY_RECENTS}.get(m["k"])
                 if code:

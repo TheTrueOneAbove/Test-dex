@@ -29,14 +29,22 @@ jobs:
       - name: Build Monolith.exe
         run: |
           pip install pyinstaller==6.22.3
-          pyinstaller --noconfirm --onedir --windowed --name Monolith --icon icon.ico --add-data "monolith.html;." monolith.py
+          pyinstaller --noconfirm --onedir --windowed --name Monolith --icon icon.ico --add-data "monolith.html;." --add-data "view.html;." monolith.py
 
-      - name: Bundle official scrcpy (includes adb)
+      - name: Bundle adb and the phone-side server (from official scrcpy)
         shell: bash
         run: |
           curl -fsSL -o scrcpy.zip "https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/$SCRCPY.zip"
           echo "$SCRCPY_SHA256  scrcpy.zip" | sha256sum -c -
-          python -m zipfile -e scrcpy.zip dist/Monolith
+          # Only what Monolith uses: adb, and scrcpy's phone-side server. The scrcpy player, SDL and ffmpeg stay out.
+          python - <<'PY'
+          import zipfile
+          want = {"adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "scrcpy-server", "LICENSE.txt"}
+          with zipfile.ZipFile("scrcpy.zip") as z:
+              for name in z.namelist():
+                  if name.rsplit("/", 1)[-1] in want:
+                      z.extract(name, "dist/Monolith")
+          PY
           cp README.md dist/Monolith/
 
       - name: Package

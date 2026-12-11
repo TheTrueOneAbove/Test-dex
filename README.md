@@ -1,42 +1,62 @@
 # Monolith
 
-Your Android phone's desktop, in a window on your PC. Monolith replaces Samsung's discontinued DeX for PC app.
-It is built on [scrcpy](https://github.com/Genymobile/scrcpy).
+Your Android phone's desktop, in its own window on your PC. It replaces Samsung's discontinued DeX for PC app.
 
-- **Desktop:** a separate Android desktop that resizes with its window. Your phone stays usable.
-- **Mirror:** shows your phone's screen and turns the phone's display off to save battery.
-- **Device:** reads your phone's specs once when it connects: model, Android/One UI, chipset, RAM, storage,
-  display and battery.
-- **Appearance:** pick an accent color. Your choice is remembered.
+- **Desktop:** a separate Android desktop that resizes with the window, like a monitor. Your phone stays usable.
+- **Mirror:** shows the phone's screen and turns the phone's display off to save battery.
+- **Device:** reads your phone's specs once when it connects.
+- **Appearance:** pick an accent color.
+
+## How it works
+
+Monolith has its own streaming pipeline. There is no scrcpy window, SDL or ffmpeg on the PC.
+
+```
+phone: screen → hardware H.264 encoder → USB (adb)
+PC:    stream.py → WebSocket → view.html → GPU video decoder (WebCodecs) → newest frame on screen
+       mouse, touch, keyboard, scroll and window resizes travel back the same way
+```
+
+The phone side needs a small program to capture and encode the screen from inside Android. That is
+[scrcpy](https://github.com/Genymobile/scrcpy)'s open-source server (Apache-2.0). Everything on the PC side is Monolith's.
+
+### Why a lagging phone doesn't build up delay
+
+Players that queue frames show old pictures when the phone or the USB link stalls, so the delay keeps growing.
+Monolith never queues.
+
+- Every packet is timed against the phone's own capture clock. If arrival falls more than 120 ms behind, or the
+  viewer backs up, Monolith drops the stale pictures, asks the phone for a fresh keyframe and resumes live.
+- The viewer decodes with `optimizeForLatency` and draws only the newest decoded frame.
+- Video is decoded on the GPU when your PC has one, and each frame is copied only a few times in Python.
+  At 40 Mbps and 120 fps the relay uses about 5% of one CPU core.
+
+Limits: if a game maxes out the phone's GPU, the phone's encoder slows down, and no PC program can fix that. Lower the
+resolution, frame rate or bitrate for heavy games. Monolith keeps the delay from growing; it can't speed up the phone.
 
 ## Install
 
 1. Download **Monolith-win64.zip** from the
    [latest release](https://github.com/TheTrueOneAbove/Test-dex/releases/latest) and unzip it.
 2. On the phone, turn on **Developer options**, then **USB debugging**, and plug the phone in.
-3. Run **Monolith.exe**. You don't need Python or a separate scrcpy install; scrcpy and adb are included.
+3. Run **Monolith.exe**. You don't need Python. `adb` and the phone-side server are included.
 
-The control panel opens in your browser. Monolith quits on its own about a minute after you close that tab,
-unless a phone is still streaming. If Windows SmartScreen warns about an unknown app, click
-**More info › Run anyway**. The exe is unsigned.
+Windows needs Microsoft Edge or Chrome, which Windows already has. Monolith opens its windows with it. If SmartScreen
+warns about an unknown app, click **More info › Run anyway**; the exe is unsigned.
 
 ### Run from source
 
-Install Python 3 and scrcpy (`winget install --exact Genymobile.scrcpy`), then run `python monolith.py`
-or double-click `Start Monolith.bat`.
+Install Python 3 and scrcpy 5.0.1 (`winget install --exact Genymobile.scrcpy`), then run `python monolith.py`.
 
-### Build the exe
+## Controls
 
-Every push to `main` builds `Monolith-win64.zip` on GitHub Actions (`.github/workflows/build.yml`)
+| In the viewer | Does |
+| --- | --- |
+| Mouse / touch | Click, drag, hover (Desktop mode), right-click = Back (Mirror mode) |
+| Wheel | Scroll |
+| Keyboard | Real key presses; other layouts and symbols (é, ü) are typed as text |
+| Window edge | Resizing the window resizes the Android desktop (Desktop mode) |
+| Bottom edge | Back, Home, Recents, Notifications, performance stats, full screen |
+
+Tests: `python -m unittest test_monolith`. Every push to `main` builds `Monolith-win64.zip` on GitHub Actions
 and publishes it as the latest release.
-
-## Performance
-
-- Phones are detected the moment they connect (`adb track-devices`), with no polling.
-- The page updates through one long-poll request that the server answers only when something changes.
-- Specs are read once per connection, in a single adb call.
-- The stream uses H.265 at 16 Mbps with hardware decoding. Switch to H.264 if a phone won't start.
-
-The panel only listens on `127.0.0.1` and rejects requests from other sites.
-
-Tests: `python -m unittest test_monolith`

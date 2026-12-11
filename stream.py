@@ -1,0 +1,372 @@
+"""Monolith's own client for the phone-side capture server.
+
+The phone runs scrcpy's official server (Apache-2.0): it is the only thing that can capture and encode the screen
+from inside Android. Everything on the PC is ours: tunnel, protocol, input, and a low-latency relay to the viewer.
+No scrcpy client, no SDL window, no ffmpeg. Protocol: scrcpy v5.0.1 (server Streamer/DesktopConnection and the byte
+vectors in app/tests/test_control_msg_serialize.c, which test_monolith.py checks against).
+
+Why this stays lag-free: nothing is queued. Every packet is stamped on arrival; if arrival drifts away from the
+phone's capture clock (phone or USB stalled), or the PC side backs up, we drop the stale pictures, ask the encoder
+for a fresh keyframe (RESET_VIDEO) and resume live. Delay cannot accumulate; it gets cut.
+"""
+import json
+import random
+import socket
+import struct
+import subprocess
+import threading
+import time
+from collections import deque
+
+SERVER_VERSION = "5.0.1"  # must equal the bundled scrcpy-server exactly or the server refuses to start
+REMOTE_JAR = "/data/local/tmp/monolith-server.jar"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+H264 = 0x68323634
+CONFIG, KEYFRAME, PTS_MASK = 1 << 62, 1 << 61, (1 << 61) - 1
+LAG_MS = 120       # behind the phone's clock by more than this -> catch up
+LAG_PACKETS = 3    # ...for this many packets in a row (ignores a single USB hiccup)
+MAX_BACKLOG = 8    # frames waiting for the viewer before we give up on them
+RESET_EVERY = 0.5  # seconds between keyframe requests while waiting for one
+
+ACTION_DOWN, ACTION_UP, ACTION_MOVE, ACTION_CANCEL, ACTION_HOVER = 0, 1, 2, 3, 7
+KEY_BACK, KEY_HOME, KEY_RECENTS = 4, 3, 187
+
+
+# ---- control messages (client -> phone), byte-exact with scrcpy's serializer ----------------------------------
+def _fixed_u16(v):
+    return min(int(v * 65536), 0xFFFF)
+
+
+def _fixed_i16(v):  # [-1, 1] -> i16
+    return max(-32768, min(32767, int(max(-1.0, min(1.0, v)) * 32768)))
+
+
+def key(action, keycode, meta=0, repeat=0):
+    return struct.pack(">BBiii", 0, action, keycode, repeat, meta)
+
+
+def text(s):
+    b = s.encode()[:300]
+    return struct.pack(">BI", 1, len(b)) + b
+
+
+def touch(action, pointer_id, x, y, w, h, pressure=1.0, action_button=0, buttons=0):
+    return struct.pack(">BBQiiHHHii", 2, action, pointer_id & 0xFFFFFFFFFFFFFFFF, x, y, w, h,
+                       _fixed_u16(pressure), action_button, buttons)
+
+
+def scroll(x, y, w, h, hscroll, vscroll, buttons=0):  # scroll amounts are in [-16, 16]
+    return struct.pack(">BiiHHhhi", 3, x, y, w, h, _fixed_i16(hscroll / 16), _fixed_i16(vscroll / 16), buttons)
+
+
+def expand_notifications():
+    return b"\x05"
+
+
+def display_power(on):
+    return bytes([10, 1 if on else 0])
+
+
+def start_app(name):
+    b = name.encode()[:255]
+    return bytes([16, len(b)]) + b
+
+
+def reset_video():
+    return b"\x11"
+
+
+def resize_display(w, h):
+    return struct.pack(">BHH", 21, w, h)
+
+
+# ---- server launch options -------------------------------------------------------------------------------------
+def server_args(opts, scid):
+    """Validated launch options -> `key=value` args for the phone-side server."""
+    a = [f"scid={scid:x}", "log_level=info", "audio=false", "control=true", "video_codec=h264",
+         "clipboard_autosync=false", "stay_awake=true", f"max_fps={opts['fps']}", f"video_bit_rate={opts['bitrate']}"]
+    if opts["mode"] == "desktop":
+        # flex display: the Android desktop is resized to the viewer window, like a real monitor
+        a += [f"new_display={opts['res']}/{opts['dpi']}", "flex_display=true", "keep_active=true",
+              "display_ime_policy=local"]
+    else:
+        a.append(f"max_size={max(map(int, opts['res'].split('x')))}")
+    return a
+
+
+def recv_exact(sock, n):
+    buf = bytearray(n)
+    view, got = memoryview(buf), 0
+    while got < n:
+        k = sock.recv_into(view[got:], n - got)
+        if not k:
+            raise EOFError
+        got += k
+    return buf
+
+
+def adb_run(adb, *args, timeout=15):
+    return subprocess.run([adb, *args], capture_output=True, text=True, errors="replace", timeout=timeout,
+                          creationflags=NO_WINDOW)
+
+
+class Stream:
+    """One phone, one viewer. `send(bytes|str)` delivers to the viewer; `close()` ends the viewer connection."""
+
+    def __init__(self, adb, jar, serial, opts, send, close):
+        self.adb, self.jar, self.serial, self.opts, self.send, self.close = adb, jar, serial, opts, send, close
+        self.scid = random.getrandbits(31)
+        self.alive = False
+        self.size = (0, 0)
+        self.error = ""
+        self.cond = threading.Condition()
+        self.q = deque()
+        self.ctl_lock = threading.Lock()
+        self.config = b""
+        self.dropping, self.lagging, self.lag_ms, self.last_reset = False, 0, 0.0, 0.0
+        self.frames = self.nbytes = self.dropped = 0
+        self.mins = deque(maxlen=6)  # per-second minimum of (arrival - capture time): the "healthy" baseline
+        self.proc = self.listener = self.video = self.ctl = None
+        self.screen_off = False
+
+    # -- startup ------------------------------------------------------------------------------------------------
+    def start(self):
+        try:
+            self._start()
+        except BaseException:
+            self.stop()
+            raise
+
+    def _start(self):
+        r = adb_run(self.adb, "-s", self.serial, "push", self.jar, REMOTE_JAR)
+        if r.returncode:
+            raise RuntimeError("Could not copy the Monolith server to the phone:\n" + (r.stderr or r.stdout).strip())
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen(2)
+        r = adb_run(self.adb, "-s", self.serial, "reverse", f"localabstract:scrcpy_{self.scid:08x}",
+                    f"tcp:{self.listener.getsockname()[1]}")
+        if r.returncode:
+            raise RuntimeError("adb reverse failed:\n" + (r.stderr or r.stdout).strip())
+        self._spawn()
+        self.video, self.ctl = self._accept(), self._accept()  # the server connects: video first, then control
+        for s in (self.video, self.ctl):
+            s.settimeout(None)
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        name = bytes(recv_exact(self.video, 64)).split(b"\0")[0].decode(errors="replace")
+        if struct.unpack(">I", recv_exact(self.video, 4))[0] != H264:
+            raise RuntimeError("The phone did not start an H.264 stream.")
+        self.alive = True
+        self.send(json.dumps({"k": "hello", "name": name}))
+        for target in (self._read_video, self._pump, self._read_control):
+            threading.Thread(target=target, daemon=True).start()
+        if self.opts["mode"] == "mirror":
+            self.screen_off = True
+            self.ctl_send(display_power(False))  # save the phone's battery while mirroring
+        elif self.opts.get("app"):
+            self.ctl_send(start_app(self.opts["app"]))
+
+    def _spawn(self):
+        cmd = (f"CLASSPATH={REMOTE_JAR} app_process / com.genymobile.scrcpy.Server {SERVER_VERSION} "
+               + " ".join(server_args(self.opts, self.scid)))
+        self.proc = subprocess.Popen([self.adb, "-s", self.serial, "shell", cmd], stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, text=True, errors="replace", creationflags=NO_WINDOW)
+        self.log = deque(maxlen=8)
+        threading.Thread(target=lambda: self.log.extend(l.rstrip() for l in self.proc.stdout), daemon=True).start()
+
+    def _accept(self):
+        deadline = time.monotonic() + 20
+        self.listener.settimeout(0.25)
+        while time.monotonic() < deadline:
+            try:
+                return self.listener.accept()[0]
+            except socket.timeout:
+                if self.proc.poll() is not None:
+                    raise RuntimeError(self._why())
+        raise RuntimeError("The phone did not respond in time.\n" + "\n".join(self.log))
+
+    def _why(self):
+        log = "\n".join(self.log)
+        if "does not match" in log:
+            return f"Version mismatch: this Monolith needs scrcpy-server {SERVER_VERSION}.\n{log}"
+        return "The phone-side server stopped:\n" + log
+
+    # -- video: phone -> viewer --------------------------------------------------------------------------------
+    def _read_video(self):
+        try:
+            while self.alive:
+                head = recv_exact(self.video, 12)
+                if head[0] & 0x80:  # session packet: the picture size changed (rotation, flex resize, reset)
+                    self.size = struct.unpack(">II", head[4:])
+                    self._enqueue(b"\x01" + struct.pack(">HH", *self.size))
+                    continue
+                flags, size = struct.unpack(">QI", head)
+                data = recv_exact(self.video, size)
+                if flags & CONFIG:
+                    self.config = bytes(data)
+                else:
+                    self._packet(bool(flags & KEYFRAME), flags & PTS_MASK, data)
+        except (OSError, EOFError):
+            pass
+        self._ended("The phone stopped streaming." if self.alive else "")
+
+    def _lag(self, now, pts_us):
+        """How far arrival has drifted behind the phone's capture clock, relative to the best the last 5 s did."""
+        off, sec = now - pts_us / 1e6, int(now)
+        if self.mins and self.mins[-1][0] == sec:
+            self.mins[-1][1] = min(self.mins[-1][1], off)
+        else:
+            self.mins.append([sec, off])
+        return (off - min(m[1] for m in self.mins)) * 1000
+
+    def _packet(self, key, pts, data):
+        now = time.monotonic()
+        self.lag_ms = self._lag(now, pts)
+        self.lagging = self.lagging + 1 if self.lag_ms > LAG_MS and not key else 0
+        if self.lagging >= LAG_PACKETS:
+            self.lagging = 0
+            self.catch_up()
+        with self.cond:
+            self.frames += 1
+            self.nbytes += len(data)
+            if key:
+                # everything queued before a keyframe is stale: showing it would only add delay
+                self._flush()
+                self.dropping = False
+                payload = self.config + bytes(data)
+            elif self.dropping:
+                self.dropped += 1
+                if now - self.last_reset > RESET_EVERY:  # the keyframe we asked for has not come: ask again
+                    self._request_keyframe(now)
+                return
+            else:
+                payload = bytes(data)
+            self.q.append(b"\x02" + (b"\x01" if key else b"\x00") + payload)
+            overflow = len(self.q) > MAX_BACKLOG
+            self.cond.notify()
+        if overflow:
+            self.catch_up()
+
+    def catch_up(self):
+        """Drop stale frames and resume at a fresh keyframe."""
+        with self.cond:
+            self._flush()
+            self.dropping = True
+            self.mins.clear()  # re-learn the baseline from fresh frames, so one bad reading cannot cause reset loops
+            self._request_keyframe(time.monotonic())
+
+    def _flush(self):
+        """Drop queued pictures (caller holds cond). Size-change messages stay: the viewer needs every one."""
+        keep = [m for m in self.q if m[0] == 1]
+        self.dropped += len(self.q) - len(keep)
+        self.q = deque(keep)
+
+    def _request_keyframe(self, now):
+        self.last_reset = now
+        self.ctl_send(reset_video())
+
+    def _enqueue(self, msg):
+        with self.cond:
+            self.q.append(msg)
+            self.cond.notify()
+
+    def _pump(self):
+        """Sends queued messages to the viewer on its own thread, so a slow viewer can never stall the socket."""
+        last = time.monotonic()
+        try:
+            while self.alive:
+                with self.cond:
+                    if not self.q:
+                        self.cond.wait(0.5)
+                    msg = self.q.popleft() if self.q else None
+                if msg is not None:
+                    self.send(msg)
+                now = time.monotonic()
+                if now - last >= 1:
+                    with self.cond:
+                        stats = {"k": "stats", "fps": round(self.frames / (now - last)), "mbps": round(self.nbytes * 8 / (now - last) / 1e6, 1),
+                                 "lag": round(self.lag_ms), "dropped": self.dropped, "w": self.size[0], "h": self.size[1]}
+                        self.frames = self.nbytes = 0
+                    last = now
+                    self.send(json.dumps(stats))
+        except OSError:
+            pass
+        self._ended("")
+
+    # -- control: viewer -> phone ------------------------------------------------------------------------------
+    def ctl_send(self, data):
+        try:
+            with self.ctl_lock:
+                self.ctl.sendall(data)
+        except (OSError, AttributeError):
+            pass
+
+    def _read_control(self):
+        try:
+            while self.alive and self.ctl.recv(4096):  # phone -> PC messages (clipboard); we don't use them
+                pass
+        except OSError:
+            pass
+        self._ended("The phone closed the connection.")
+
+    def handle(self, m):
+        """One input message from the viewer (already JSON-decoded)."""
+        w, h = self.size
+        if not (w and h):
+            return
+        try:
+            t = m["t"]
+            if t == "p":
+                self.ctl_send(touch(int(m["a"]), int(m["i"]), int(m["x"]), int(m["y"]), w, h,
+                                    float(m.get("p", 1)), int(m.get("ab", 0)), int(m.get("b", 0))))
+            elif t == "k":
+                self.ctl_send(key(int(m["a"]), int(m["c"]), int(m.get("m", 0)), int(m.get("r", 0))))
+            elif t == "s":
+                self.ctl_send(scroll(int(m["x"]), int(m["y"]), w, h, float(m.get("h", 0)), float(m["v"])))
+            elif t == "txt":
+                self.ctl_send(text(str(m["s"])))
+            elif t == "nav":
+                code = {"back": KEY_BACK, "home": KEY_HOME, "recents": KEY_RECENTS}.get(m["k"])
+                if code:
+                    self.ctl_send(key(ACTION_DOWN, code) + key(ACTION_UP, code))
+                elif m["k"] == "notif":
+                    self.ctl_send(expand_notifications())
+            elif t == "rs" and self.opts["mode"] == "desktop":
+                self.ctl_send(resize_display(max(2, min(int(m["w"]), 4096)) & ~1, max(2, min(int(m["h"]), 4096)) & ~1))
+            elif t == "sync":
+                self.catch_up()
+        except (KeyError, TypeError, ValueError):
+            pass  # a malformed message from the page must never take the stream down
+
+    # -- shutdown -----------------------------------------------------------------------------------------------
+    def _ended(self, why):
+        if why and not self.error and self.alive:
+            self.error = why
+        if self.alive or why:
+            self.stop()
+
+    def stop(self):
+        was_alive, self.alive = self.alive, False
+        if was_alive and self.screen_off:
+            self.ctl_send(display_power(True))
+        with self.cond:
+            self.cond.notify_all()
+        for s in (self.video, self.ctl, self.listener):
+            try:
+                s.close()
+            except (OSError, AttributeError):
+                pass
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+        try:
+            adb_run(self.adb, "-s", self.serial, "reverse", "--remove", f"localabstract:scrcpy_{self.scid:08x}", timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if was_alive:
+            if self.error:
+                try:
+                    self.send(json.dumps({"k": "error", "text": self.error}))
+                except OSError:
+                    pass
+            self.close()

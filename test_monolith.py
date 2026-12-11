@@ -3,8 +3,16 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import json
+import socket
+import struct
+import threading
+import time
+
 import monolith
-from monolith import build_args, parse_devices, parse_specs, SEP
+import stream
+import ws
+from monolith import parse_devices, parse_opts, parse_specs, SEP
 
 SPECS = f"""[ro.build.version.release]: [14]
 [ro.build.version.sdk]: [34]
@@ -30,29 +38,181 @@ Physical density: 600
 """
 
 
-class BuildArgs(unittest.TestCase):
-    base = {"serial": "R5CT", "res": "1920x1080", "fps": "60", "codec": "h265"}
+class Options(unittest.TestCase):
+    def test_desktop_defaults(self):
+        o = parse_opts({"serial": "R5", "mode": "desktop"})
+        self.assertEqual((o["res"], o["fps"], o["dpi"], o["bitrate"]), ("1920x1080", "60", 160, 14929920))
+        a = stream.server_args(o, 0xABC)
+        for want in ("scid=abc", "video_codec=h264", "audio=false", "new_display=1920x1080/160", "flex_display=true",
+                     "max_fps=60", "video_bit_rate=14929920"):
+            self.assertIn(want, a)
 
-    def test_desktop(self):
-        a = build_args({**self.base, "mode": "desktop", "app": "com.sec.android.app.launcher"})
-        self.assertIn("--new-display=1920x1080/160", a)
-        self.assertIn("-x", a)
-        self.assertIn("--start-app=com.sec.android.app.launcher", a)
-
-    def test_desktop_dpi_scales(self):
-        self.assertIn("--new-display=2560x1440/213", build_args({**self.base, "mode": "desktop", "res": "2560x1440"}))
-
-    def test_mirror(self):
-        a = build_args({**self.base, "mode": "mirror"})
-        self.assertIn("--max-size=1920", a)
-        self.assertNotIn("-x", a)
+    def test_mirror_and_query_lists(self):  # parse_qs gives lists
+        o = parse_opts({"serial": ["R5"], "mode": ["mirror"], "res": ["1280x720"], "fps": ["120"], "bitrate": ["24"]})
+        a = stream.server_args(o, 1)
+        self.assertIn("max_size=1280", a)
+        self.assertIn("video_bit_rate=24000000", a)
+        self.assertFalse(any(x.startswith("new_display") for x in a))
 
     def test_rejects_bad_input(self):
-        for bad in ({"mode": "x"}, {"mode": "desktop", "res": "9x9"}, {"mode": "desktop", "fps": "1"},
-                    {"mode": "desktop", "codec": "av1"}, {"mode": "desktop", "app": "--record=x"},
-                    {"mode": "desktop", "app": "a; rm -rf /"}):
+        for bad in ({"mode": "x"}, {"res": "9x9"}, {"fps": "1"}, {"bitrate": "9999"},
+                    {"app": "--record=x"}, {"app": "a; rm -rf /"}):
             with self.assertRaises(ValueError):
-                build_args({**self.base, **bad})
+                parse_opts({"serial": "R5", "mode": "desktop", **bad})
+
+
+class ControlMessages(unittest.TestCase):
+    """Byte vectors copied from scrcpy v5.0.1 app/tests/test_control_msg_serialize.c."""
+
+    def test_key(self):
+        self.assertEqual(stream.key(stream.ACTION_UP, 0x42, meta=0x41, repeat=5),
+                         bytes([0, 1, 0, 0, 0, 0x42, 0, 0, 0, 5, 0, 0, 0, 0x41]))
+
+    def test_text(self):
+        self.assertEqual(stream.text("hello, world!"), b"\x01\x00\x00\x00\x0dhello, world!")
+
+    def test_touch(self):
+        got = stream.touch(stream.ACTION_DOWN, 0x1234567887654321, 100, 200, 1080, 1920, 1.0, 1, 1)
+        self.assertEqual(got, bytes([2, 0, 0x12, 0x34, 0x56, 0x78, 0x87, 0x65, 0x43, 0x21, 0, 0, 0, 0x64, 0, 0, 0, 0xC8,
+                                     0x04, 0x38, 0x07, 0x80, 0xFF, 0xFF, 0, 0, 0, 1, 0, 0, 0, 1]))
+
+    def test_touch_negative_pointer_ids(self):  # the mouse is pointer id -1
+        self.assertEqual(stream.touch(0, -1, 0, 0, 1, 1)[2:10], b"\xff" * 8)
+
+    def test_scroll(self):
+        got = stream.scroll(260, 1026, 1080, 1920, 16, -16, 1)
+        self.assertEqual(got, bytes([3, 0, 0, 1, 4, 0, 0, 4, 2, 0x04, 0x38, 0x07, 0x80, 0x7F, 0xFF, 0x80, 0, 0, 0, 0, 1]))
+
+    def test_small_messages(self):
+        self.assertEqual(stream.display_power(True), bytes([10, 1]))
+        self.assertEqual(stream.start_app("firefox"), bytes([16, 7]) + b"firefox")
+        self.assertEqual(stream.reset_video(), bytes([17]))
+        self.assertEqual(stream.resize_display(1920, 1080), bytes([21, 1920 >> 8, 1920 & 255, 1080 >> 8, 1080 & 255]))
+        self.assertEqual(stream.expand_notifications(), bytes([5]))
+
+
+class WebSocketFraming(unittest.TestCase):
+    def test_server_frames(self):
+        self.assertEqual(ws.frame(2, b"abc"), b"\x82\x03abc")
+        self.assertEqual(ws.frame(2, b"x" * 300)[:4], b"\x82\x7e\x01\x2c")
+        self.assertEqual(ws.frame(2, b"x" * 70000)[:2], b"\x82\x7f")
+
+    def test_accept_key(self):  # RFC 6455 section 1.3
+        self.assertEqual(ws.accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+
+    def test_recv_masked_text_and_ping(self):
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        b = socket.create_connection(srv.getsockname())  # a real TCP pair: WebSocket sets TCP_NODELAY
+        a = srv.accept()[0]
+        sock = ws.WebSocket(a, a.makefile("rb"))
+        mask = b"\x01\x02\x03\x04"
+        masked = lambda data: bytes(c ^ mask[i % 4] for i, c in enumerate(data))
+        b.sendall(bytes([0x89, 0x80 | 2]) + mask + masked(b"hi"))           # ping -> must be answered, not returned
+        b.sendall(bytes([0x81, 0x80 | 5]) + mask + masked(b"hello"))        # text
+        self.assertEqual(sock.recv(), (1, b"hello"))
+        self.assertEqual(b.recv(4), b"\x8a\x02hi")                          # the pong
+        b.sendall(bytes([0x88, 0x80]) + mask)                                # close
+        self.assertIsNone(sock.recv())
+
+
+class FakePhone:
+    """Speaks scrcpy v5.0.1's wire protocol to a Stream, in place of adb + the phone."""
+
+    def __init__(self, st):
+        self.st, self.control = st, bytearray()
+        st._spawn = self.spawn
+
+    def spawn(self):
+        self.st.proc = type("P", (), {"poll": lambda s: None, "terminate": lambda s: None})()
+        self.st.log = []
+        port = self.st.listener.getsockname()[1]
+        self.video, self.ctl = socket.create_connection(("127.0.0.1", port)), None
+        self.video.sendall(b"Pixel 9".ljust(64, b"\0") + struct.pack(">I", stream.H264))
+        self.ctl = socket.create_connection(("127.0.0.1", port))
+        threading.Thread(target=self._drain, daemon=True).start()
+
+    def _drain(self):
+        try:
+            while data := self.ctl.recv(4096):
+                self.control += data
+        except OSError:
+            pass
+
+    def session(self, w, h):
+        self.video.sendall(struct.pack(">III", 1 << 31, w, h))
+
+    def packet(self, data, pts_us, key=False, config=False):
+        flags = stream.CONFIG if config else (pts_us | (stream.KEYFRAME if key else 0))
+        self.video.sendall(struct.pack(">QI", flags, len(data)) + data)
+
+
+class StreamProtocol(unittest.TestCase):
+    def setUp(self):
+        self.out, self.closed = [], threading.Event()
+        self._real = stream.adb_run
+        stream.adb_run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        opts = parse_opts({"serial": "R5", "mode": "desktop"})
+        self.st = stream.Stream("adb", "server.jar", "R5", opts, self.out.append, self.closed.set)
+        self.phone = FakePhone(self.st)
+        self.st.start()
+
+    def tearDown(self):
+        self.st.stop()
+        stream.adb_run = self._real
+
+    def wait(self, cond, what="condition"):
+        end = time.time() + 3
+        while time.time() < end and not cond():
+            time.sleep(0.01)
+        self.assertTrue(cond(), what)
+
+    def frames(self):
+        return [m for m in self.out if isinstance(m, bytes) and m[0] == 2]
+
+    def test_handshake_session_and_frames(self):
+        self.assertEqual(json.loads(self.out[0]), {"k": "hello", "name": "Pixel 9"})
+        self.phone.session(1080, 1920)
+        self.phone.packet(b"\x00\x00\x00\x01\x67SPS", 0, config=True)
+        self.phone.packet(b"KEY", 1000, key=True)
+        self.phone.packet(b"d1", 2000)
+        self.wait(lambda: len(self.frames()) == 2, "two frames")
+        self.assertIn(b"\x01\x04\x38\x07\x80", self.out)                 # 1080x1920 session message
+        key, delta = self.frames()
+        self.assertEqual(key, b"\x02\x01" + b"\x00\x00\x00\x01\x67SPS" + b"KEY")  # config rides with the keyframe
+        self.assertEqual(delta, b"\x02\x00d1")
+
+    def test_input_is_encoded_against_the_current_picture_size(self):
+        self.phone.session(1080, 1920)
+        self.wait(lambda: self.st.size == (1080, 1920))
+        self.st.handle({"t": "p", "a": 0, "i": -1, "x": 100, "y": 200, "p": 1, "ab": 1, "b": 1})
+        self.st.handle({"t": "p", "a": "garbage"})                          # must be ignored, not crash
+        self.wait(lambda: len(self.phone.control) >= 32, "touch bytes")
+        self.assertEqual(bytes(self.phone.control[:32]), stream.touch(0, -1, 100, 200, 1080, 1920, 1.0, 1, 1))
+
+    def test_lag_triggers_catch_up_then_resumes_at_keyframe(self):
+        self.phone.session(1080, 1920)
+        t0 = time.monotonic() - 1.0  # capture clock already 1 s old, so a late packet's pts stays positive
+        pts = lambda: int((time.monotonic() - t0) * 1e6)
+        self.phone.packet(b"K0", pts(), key=True)
+        for _ in range(10):                                                    # healthy: arrival tracks capture time
+            self.phone.packet(b"ok", pts())
+            time.sleep(0.005)
+        self.wait(lambda: len(self.frames()) == 11, "healthy frames")
+        for _ in range(5):                                                    # the phone stalled: pictures arrive 400 ms late
+            self.phone.packet(b"late", pts() - 400_000)
+        self.wait(lambda: stream.reset_video() in bytes(self.phone.control), "RESET_VIDEO requested")
+        shown = len(self.frames())
+        self.phone.packet(b"stale", pts())                                    # still waiting for a keyframe: dropped
+        self.phone.packet(b"K1", pts(), key=True)
+        self.wait(lambda: len(self.frames()) > shown, "resumed at keyframe")
+        self.assertEqual(self.frames()[-1][:2], b"\x02\x01")
+        self.assertNotIn(b"stale", b"".join(self.frames()))
+
+    def test_stats_report(self):
+        self.st.frames = 60
+        self.wait(lambda: any(isinstance(m, str) and '"stats"' in m for m in self.out), "stats message")
 
 
 class Parsers(unittest.TestCase):

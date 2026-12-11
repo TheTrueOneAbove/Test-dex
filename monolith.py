@@ -37,7 +37,7 @@ def find_tool(name):
     if found:
         return found
     for exe in HERE.glob(f"scrcpy*/{name}*"):
-        if exe.stem == name:
+        if exe.name in (name, f"{name}.exe"):  # not scrcpy.png, which ships beside scrcpy.exe
             return str(exe)
     return None
 

@@ -1,4 +1,9 @@
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
+
+import monolith
 from monolith import build_args, parse_devices, parse_specs, SEP
 
 SPECS = f"""[ro.build.version.release]: [14]
@@ -72,6 +77,18 @@ class Parsers(unittest.TestCase):
 
     def test_specs_survive_garbage(self):
         self.assertTrue(all(g["rows"] == [] for g in parse_specs("error: device offline")))
+
+
+class FindTool(unittest.TestCase):
+    def test_bundled_exe_not_png(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d, "scrcpy-win64-v5.0.1")
+            folder.mkdir()
+            for f in ("scrcpy.png", "scrcpy-server", "scrcpy.exe", "AdbWinApi.dll", "adb.exe"):
+                (folder / f).touch()
+            with mock.patch.object(monolith, "HERE", Path(d)), mock.patch("shutil.which", return_value=None):
+                self.assertEqual(Path(monolith.find_tool("scrcpy")).name, "scrcpy.exe")
+                self.assertEqual(Path(monolith.find_tool("adb")).name, "adb.exe")
 
 
 if __name__ == "__main__":

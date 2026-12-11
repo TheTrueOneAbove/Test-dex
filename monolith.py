@@ -26,7 +26,9 @@ ASSETS = Path(getattr(sys, "_MEIPASS", HERE))
 PAGE = (ASSETS / "monolith.html").read_bytes()  # read once, not per request
 VIEW = (ASSETS / "view.html").read_bytes()
 CAPTURE = (ASSETS / "capture.html").read_bytes()
-ICON = (ASSETS / "icon.png").read_bytes()
+ICONS_DIR = ASSETS / "icons"
+ICONS = json.loads((ICONS_DIR / "icons.json").read_text())  # [[id, name]]: the 10 app icon designs
+ICON_IDS = {k for k, _ in ICONS}
 PORT = 47831
 IDLE_EXIT = 20  # seconds with no page open and nothing streaming before Monolith quits
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flashes on Windows
@@ -277,7 +279,11 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/view":
             self.send(200, VIEW, "text/html; charset=utf-8")
         elif url.path in ("/icon.png", "/favicon.ico"):
-            self.send(200, ICON, "image/png")
+            self.send(200, (ICONS_DIR / f"{current_icon()}.png").read_bytes(), "image/png")
+        elif re.fullmatch(r"/icons/(\w+)\.png", url.path) and url.path[7:-4] in ICON_IDS:
+            self.send(200, (ICONS_DIR / f"{url.path[7:-4]}.png").read_bytes(), "image/png")
+        elif url.path == "/api/app":
+            self.send(200, app_state())
         elif url.path == "/capture":
             self.send(200, CAPTURE, "text/html; charset=utf-8")
         elif url.path == "/ws":
@@ -382,8 +388,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/capture":  # HDMI capture card: no phone connection needed, the PC just reads the card
                 app_window(f"http://{self.headers['Host']}/capture", "1280,760")
                 return self.send(200, {"ok": True})
-            if self.path == "/api/shortcut":
-                return self.send(200, {"ok": True, "message": make_shortcut()})
+            if self.path == "/api/app":
+                return self.send(200, app_action(body))
             if self.path == "/api/devices":
                 return self.send(200, devices_action(body))
             if self.path == "/api/lsfg":
@@ -452,28 +458,95 @@ def devices_action(body):
     return {"ok": True, "devices": data}
 
 
-def make_shortcut():
-    """Desktop and Start-menu shortcuts to Monolith.exe, with its icon (Windows, packaged app only)."""
-    if not (FROZEN and sys.platform == "win32"):
-        raise ValueError("Shortcuts are made by the Windows app (Monolith.exe).")
-    exe = sys.executable.replace("'", "''")
-    ps = ("$w = New-Object -ComObject WScript.Shell; foreach ($f in 'Desktop', 'Programs') {"
-          " $s = $w.CreateShortcut((Join-Path ([Environment]::GetFolderPath($f)) 'Monolith.lnk'));"
-          f" $s.TargetPath = '{exe}'; $s.WorkingDirectory = (Split-Path '{exe}'); $s.IconLocation = '{exe},0';"
-          " $s.Description = 'Monolith: your phone on your PC'; $s.Save() }")
-    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], capture_output=True, text=True,
+def app_file():
+    return lsfg.config_file().with_name("app.json")
+
+
+def app_config():
+    try:
+        return json.loads(app_file().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_app_config(cfg):
+    app_file().parent.mkdir(parents=True, exist_ok=True)
+    app_file().write_text(json.dumps(cfg))
+
+
+def current_icon():
+    icon = app_config().get("icon")
+    return icon if icon in ICON_IDS else "blue"
+
+
+CAN_SHORTCUT = FROZEN and sys.platform == "win32"
+_desktop = None
+
+
+def _ps(script):
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], capture_output=True, text=True,
                        timeout=20, creationflags=NO_WINDOW)
     if r.returncode:
-        raise ValueError("Couldn't make the shortcut: " + (r.stderr or r.stdout).strip()[:300])
-    return "Added Monolith to your desktop and Start menu."
+        raise ValueError("Windows refused: " + (r.stderr or r.stdout).strip()[:300])
+    return r.stdout.strip()
+
+
+def desktop_link():
+    """Monolith.lnk on the desktop (asks Windows where the desktop is: it may be in OneDrive)."""
+    global _desktop
+    if _desktop is None:
+        _desktop = Path(_ps("[Environment]::GetFolderPath('Desktop')"))
+    return _desktop / "Monolith.lnk"
+
+
+def write_shortcuts(desktop):
+    """Start-menu shortcut always, desktop shortcut only if `desktop`; both use the chosen icon."""
+    if not CAN_SHORTCUT:
+        raise ValueError("Shortcuts are made by the Windows app (Monolith.exe).")
+    q = lambda s: str(s).replace("'", "''")
+    exe, ico = q(sys.executable), q(ICONS_DIR / f"{current_icon()}.ico")
+    places = "'Desktop', 'Programs'" if desktop else "'Programs'"
+    _ps("$w = New-Object -ComObject WScript.Shell; foreach ($f in " + places + ") {"
+        " $s = $w.CreateShortcut((Join-Path ([Environment]::GetFolderPath($f)) 'Monolith.lnk'));"
+        f" $s.TargetPath = '{exe}'; $s.WorkingDirectory = (Split-Path '{exe}'); $s.IconLocation = '{ico},0';"
+        " $s.Description = 'Monolith: your phone on your PC'; $s.Save() }")
+    if not desktop:
+        desktop_link().unlink(missing_ok=True)
+
+
+def app_state():
+    on = False
+    if CAN_SHORTCUT:
+        try:
+            on = desktop_link().exists()
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            pass
+    return {"icon": current_icon(), "icons": ICONS, "desktop": on, "can_shortcut": CAN_SHORTCUT}
+
+
+def app_action(body):
+    """Pick the app icon (used in the app, its windows, and its shortcuts) or put Monolith on / off the desktop."""
+    cfg = app_config()
+    if "icon" in body:
+        if body["icon"] not in ICON_IDS:
+            raise ValueError("Unknown icon.")
+        save_app_config({**cfg, "icon": body["icon"]})
+        if CAN_SHORTCUT:
+            try:
+                write_shortcuts(desktop_link().exists())  # existing shortcuts take the new icon
+            except (ValueError, OSError, subprocess.TimeoutExpired):
+                pass
+    if "desktop" in body:
+        write_shortcuts(bool(body["desktop"]))
+    return {"ok": True, **app_state()}
 
 
 def first_run():
-    """The first time the packaged app starts, put it on the desktop (once; deleting the shortcut is respected)."""
+    """The first time the packaged app starts, put it on the desktop (once; removing it later is respected)."""
     flag = lsfg.config_file().with_name("installed")
-    if FROZEN and sys.platform == "win32" and not flag.exists():
+    if CAN_SHORTCUT and not flag.exists():
         try:
-            make_shortcut()
+            write_shortcuts(True)
             flag.parent.mkdir(parents=True, exist_ok=True)
             flag.write_text("1")
         except (ValueError, OSError, subprocess.TimeoutExpired):

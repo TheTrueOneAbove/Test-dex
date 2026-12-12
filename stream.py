@@ -140,7 +140,9 @@ def pad_report(axes, lt, rt, mask):
 def server_args(opts, scid):
     """Validated launch options -> `key=value` args for the phone-side server."""
     a = [f"scid={scid:x}", "log_level=info", f"audio={'true' if opts['audio'] else 'false'}", "control=true", "video_codec=h264",
-         "clipboard_autosync=false", "stay_awake=true", f"max_fps={opts['fps']}", f"video_bit_rate={opts['bitrate']}"]
+         "clipboard_autosync=false", "stay_awake=true", f"max_fps={opts['fps']}", f"video_bit_rate={opts['bitrate']}",
+         # standard MediaCodec keys: realtime encoder priority, and no B-frames (each one holds a picture back)
+         "video_codec_options=priority=0,max-bframes=0"]
     if opts["mode"] == "desktop":
         # flex display: the Android desktop is resized to the viewer window, like a real monitor
         a += [f"new_display={opts['res']}/{opts['dpi']}", "flex_display=true", "keep_active=true",
@@ -299,15 +301,15 @@ class Stream:
                 # everything queued before a keyframe is stale: showing it would only add delay
                 self._flush()
                 self.dropping = False
-                payload = self.config + bytes(data)
+                parts = (b"\x02\x01", self.config, data)
             elif self.dropping:
                 self.dropped += 1
                 if now - self.last_reset > RESET_EVERY:  # the keyframe we asked for has not come: ask again
                     self._request_keyframe(now)
                 return
             else:
-                payload = bytes(data)
-            self.q.append(b"\x02" + (b"\x01" if key else b"\x00") + payload)
+                parts = (b"\x02\x00", data)
+            self.q.append(parts)  # joined once, on the pump thread (no copy per step)
             overflow = len(self.q) > MAX_BACKLOG
             self.cond.notify()
         if overflow:
@@ -324,7 +326,7 @@ class Stream:
 
     def _flush(self):
         """Drop queued pictures (caller holds cond). Size-change messages stay: the viewer needs every one."""
-        keep = [m for m in self.q if m[0] == 1]
+        keep = [m for m in self.q if not isinstance(m, tuple)]
         self.dropped += len(self.q) - len(keep)
         self.q = deque(keep)
 
@@ -347,7 +349,7 @@ class Stream:
                         self.cond.wait(0.5)
                     msg = self.q.popleft() if self.q else None
                 if msg is not None:
-                    self.send(msg)
+                    self.send(b"".join(msg) if isinstance(msg, tuple) else msg)
                 now = time.monotonic()
                 if now - last >= 1:
                     with self.cond:

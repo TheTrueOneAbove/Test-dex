@@ -119,7 +119,7 @@ function control(m) {
 }
 
 /* ---------- decode: hardware H.264, newest frame wins ---------- */
-let dec = null, cfg = "", needKey = true, ts = 0, pending = null, drawn = 0, decoded = 0, failures = 0;
+let dec = null, cfg = "", needKey = true, ts = 0, drawn = 0, decoded = 0, failures = 0;
 let ready = Promise.resolve();              // frames wait here (in order) while a decoder is being opened
 
 function codecOf(b) {                      // avc1.PPCCLL from the SPS (config is prepended to every keyframe)
@@ -135,7 +135,7 @@ async function openDecoder(codec) {
   let conf = { codec, optimizeForLatency: true, hardwareAcceleration: "prefer-hardware" };
   if (!(await VideoDecoder.isConfigSupported(conf).catch(() => ({}))).supported) delete conf.hardwareAcceleration;
   dec = new VideoDecoder({
-    output: (f) => { failures = 0; decoded++; pending?.close(); pending = f; },  // never queue pictures: keep only the newest
+    output: (f) => { failures = 0; decoded++; draw(f); },  // draw now: waiting for the next refresh adds up to 16 ms
     error: (e) => {
       cfg = ""; needKey = true; send({ t: "sync" }); console.warn("decoder", e.message);
       if (++failures >= 3) status("Can't decode this video", e.message, { error: true });   // don't loop forever
@@ -157,15 +157,11 @@ function decode(key, data) {
   });
 }
 
-(function paint() {                        // runs at the monitor's refresh rate; draws only what is newest
-  if (pending) {
-    const f = pending; pending = null;
-    if (cv.width !== f.displayWidth || cv.height !== f.displayHeight) { cv.width = f.displayWidth; cv.height = f.displayHeight; }
-    ctx.drawImage(f, 0, 0); f.close(); drawn++;
-    if (!gotFrame) { gotFrame = true; $("status").hidden = true; fitDisplay(); }
-  }
-  requestAnimationFrame(paint);
-})();
+function draw(f) {                         // desynchronized canvas: the picture goes out on the next scan-out, no queue
+  if (cv.width !== f.displayWidth || cv.height !== f.displayHeight) { cv.width = f.displayWidth; cv.height = f.displayHeight; }
+  ctx.drawImage(f, 0, 0); f.close(); drawn++;
+  if (!gotFrame) { gotFrame = true; $("status").hidden = true; fitDisplay(); }
+}
 
 if (typeof VideoDecoder === "undefined") status("This browser can't decode video", "Open Monolith in Microsoft Edge or Chrome.", { error: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { needKey = true; send({ t: "sync" }); } });

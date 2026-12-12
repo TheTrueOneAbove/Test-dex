@@ -24,6 +24,13 @@ def frame(opcode, payload):
     return head + payload
 
 
+def unmask(data, mask):
+    """XOR with the 4-byte mask as one big integer: no per-byte Python loop (game mouse sends ~60+ msgs/s)."""
+    n = len(data)
+    key = int.from_bytes((mask * (n // 4 + 1))[:n], "little")
+    return (int.from_bytes(data, "little") ^ key).to_bytes(n, "little")
+
+
 class WebSocket:
     def __init__(self, sock, rfile):
         self.sock, self.rfile, self.lock, self.closed = sock, rfile, threading.Lock(), False
@@ -68,7 +75,7 @@ class WebSocket:
                 mask = self._read(4) if b1 & 0x80 else None
                 data = self._read(n)
                 if mask:
-                    data = bytes(c ^ mask[i & 3] for i, c in enumerate(data))
+                    data = unmask(data, mask)
                 if op == 8:
                     return None
                 if op == 9:

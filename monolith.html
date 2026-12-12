@@ -622,9 +622,11 @@ function mod(x, y, w, h, r, bg, kids = [], { depth = 3, side, style = {} } = {})
 const at = (node, x, y, z = 0) => { Object.assign(node.style, { position: "absolute", left: E(x), top: E(y), transform: `translateZ(${z}px)` }); return node; };
 const pill = (...kids) => el("div", { className: "pill" }, ...kids);
 const flash = () => el("i", { className: "flash" }), sensor = () => el("i", { className: "sensor" });
-// the Ultra's laser autofocus: a dark window the size of the small telephoto, with a ring but no lens glass
-const laser = (d) => { const n = sensor(); Object.assign(n.style, { width: E(d - 3.2), height: E(d - 3.2), margin: E(1.6),   // ring drawn outside: d overall
-  background: "radial-gradient(circle at 40% 35%, #23252b, #0a0a0c 55%, #050506)", boxShadow: "0 0 0 1.2em #1b1c1f, 0 0 0 1.6em rgba(255,255,255,.1)" }); return n; };
+// the Ultra's laser autofocus: a dark window the size of the small telephoto, ringed like the lenses (silver, or black when `dark`)
+const laser = (d, dark = false) => { const n = sensor(); Object.assign(n.style, { width: E(d), height: E(d), padding: E(1.8), boxSizing: "border-box",
+  background: "radial-gradient(circle at 40% 35%, #23252b, #0a0a0c 55%, #050506) content-box, "
+    + (dark ? "conic-gradient(from 20deg, #46484e, #121315, #6b6e75, #18191c, #46484e)" : "conic-gradient(from 20deg, #c3c6cc, #4b4e54, #f2f3f5, #5d6066, #c3c6cc)") + " border-box",
+  boxShadow: "0 0 0 .5em #0b0b0c" }); return n; };
 const gap = (n) => Object.assign(el("i"), { style: `position:relative;flex:none;width:${n}em` });
 
 function buildPhone(info) {
@@ -650,7 +652,7 @@ function buildPhone(info) {
     } else if (ultra) {             // three big lenses down the side, a periscope lens, flash and laser AF beside them
       // left: ultra-wide, main, periscope telephoto (full size); right, under the flash: the small 10 MP 3x telephoto
       rear.append(at(lens(28, { dark, lift: 2.5, ring }), 12, 14), at(lens(28, { dark, lift: 2.5, ring }), 12, 48), at(lens(28, { dark, lift: 2.5, ring }), 12, 82),
-        at(flash(), 56.5, 20, 1), at(laser(15), 52.5, 33, 1), at(lens(15, { dark, lift: 2.5, ring, tele: true }), 52.5, 57));
+        at(flash(), 56.5, 20, 1), at(laser(15, dark), 52.5, 33, 1), at(lens(15, { dark, lift: 2.5, ring, tele: true }), 52.5, 57));
     } else {                        // S22 to S25: three floating lenses, each with its own ring
       rear.append(at(lens(26, { dark, lift: 2.5, ring }), 14, 16), at(lens(26, { dark, lift: 2.5, ring }), 14, 49), at(lens(26, { dark, lift: 2.5, ring }), 14, 82),
         at(flash(), 50, 24, 1));

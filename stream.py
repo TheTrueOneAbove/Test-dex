@@ -30,6 +30,9 @@ LAG_COOLDOWN = 3.0 # at most one lag-triggered reset per this many seconds: ever
 MAX_BACKLOG = 8    # frames waiting for the viewer before we give up on them
 RESET_EVERY = 0.5  # seconds between keyframe requests while waiting for one
 
+TUNING = "video_codec_options=priority=0,max-bframes=0"
+CONFIG_WAIT = 10   # seconds to wait for the encoder's first output before carrying on without that proof
+
 ACTION_DOWN, ACTION_UP, ACTION_MOVE, ACTION_CANCEL, ACTION_HOVER = 0, 1, 2, 3, 7
 KEY_BACK, KEY_HOME, KEY_RECENTS = 4, 3, 187
 
@@ -140,9 +143,11 @@ def pad_report(axes, lt, rt, mask):
 def server_args(opts, scid):
     """Validated launch options -> `key=value` args for the phone-side server."""
     a = [f"scid={scid:x}", "log_level=info", f"audio={'true' if opts['audio'] else 'false'}", "control=true", "video_codec=h264",
-         "clipboard_autosync=false", "stay_awake=true", f"max_fps={opts['fps']}", f"video_bit_rate={opts['bitrate']}",
-         # standard MediaCodec keys: realtime encoder priority, and no B-frames (each one holds a picture back)
-         "video_codec_options=priority=0,max-bframes=0"]
+         "clipboard_autosync=false", "stay_awake=true", f"max_fps={opts['fps']}", f"video_bit_rate={opts['bitrate']}"]
+    if opts.get("tuned", True):
+        # standard MediaCodec keys: realtime encoder priority, and no B-frames (each one holds a picture back).
+        # A phone whose encoder refuses them is restarted without them (Stream.start).
+        a.append(TUNING)
     if opts["mode"] == "desktop":
         # flex display: the Android desktop is resized to the viewer window, like a real monitor
         a += [f"new_display={opts['res']}/{opts['dpi']}", "flex_display=true", "keep_active=true",
@@ -161,6 +166,10 @@ def recv_exact(sock, n):
             raise EOFError
         got += k
     return buf
+
+
+class ServerDied(RuntimeError):
+    """The phone-side server quit during startup (it refused its options, or its encoder did)."""
 
 
 def adb_run(adb, *args, timeout=15):
@@ -192,7 +201,16 @@ class Stream:
     # -- startup ------------------------------------------------------------------------------------------------
     def start(self):
         try:
-            self._start()
+            try:
+                self._start()
+            except ServerDied:
+                if not self.opts.get("tuned", True):
+                    raise
+                # the encoder may have refused the low-latency options: start once more with the phone's defaults
+                self.stop()
+                self.scid, self.q, self.config, self.size = random.getrandbits(31), deque(), b"", (0, 0)
+                self.opts = {**self.opts, "tuned": False}
+                self._start()
         except BaseException:
             self.stop()
             raise
@@ -221,6 +239,7 @@ class Stream:
         name = bytes(recv_exact(self.video, 64)).split(b"\0")[0].decode(errors="replace")
         if struct.unpack(">I", recv_exact(self.video, 4))[0] != H264:
             raise RuntimeError("The phone did not start an H.264 stream.")
+        self._await_encoder()
         self.alive = True
         self.send(json.dumps({"k": "hello", "name": name}))
         for target in (self._read_video, self._pump, self._read_control, self._read_audio):
@@ -230,6 +249,34 @@ class Stream:
             self.ctl_send(display_power(False))  # save the phone's battery while mirroring
         elif self.opts.get("app"):
             self.ctl_send(start_app(self.opts["app"]))
+
+    def _await_encoder(self):
+        """Reads up to the encoder's first output. The stream ending before that means the encoder refused to start."""
+        try:
+            while True:
+                self.video.settimeout(CONFIG_WAIT)
+                try:
+                    if not self.video.recv(1, socket.MSG_PEEK):  # wait for a packet without consuming any of it
+                        raise EOFError
+                except socket.timeout:
+                    return  # slow to start is not a refusal: carry on, the reader thread takes over
+                self.video.settimeout(None)
+                head = recv_exact(self.video, 12)
+                if head[0] & 0x80:  # picture size (sent before the encoder is configured)
+                    self.size = struct.unpack(">II", head[4:])
+                    self.q.append(b"\x01" + struct.pack(">HH", *self.size))
+                    continue
+                flags, size = struct.unpack(">QI", head)
+                data = recv_exact(self.video, size)
+                if flags & CONFIG:
+                    self.config = bytes(data)
+                else:
+                    self._packet(bool(flags & KEYFRAME), flags & PTS_MASK, data)
+                return
+        except (OSError, EOFError):
+            raise ServerDied(self._why()) from None
+        finally:
+            self.video.settimeout(None)
 
     def _spawn(self):
         cmd = (f"CLASSPATH={REMOTE_JAR} app_process / com.genymobile.scrcpy.Server {SERVER_VERSION} "
@@ -247,7 +294,7 @@ class Stream:
                 return self.listener.accept()[0]
             except socket.timeout:
                 if self.proc.poll() is not None:
-                    raise RuntimeError(self._why())
+                    raise ServerDied(self._why())
         raise RuntimeError("The phone did not respond in time.\n" + "\n".join(self.log))
 
     def _why(self):

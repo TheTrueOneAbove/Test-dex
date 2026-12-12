@@ -27,10 +27,10 @@ CONFIG, KEYFRAME, PTS_MASK = 1 << 62, 1 << 61, (1 << 61) - 1
 LAG_MS = 250       # behind the phone's clock by more than this...
 LAG_HOLD = 0.6     # ...for this long (a game loading, one slow encode, a USB hiccup are not lag that builds up)
 LAG_COOLDOWN = 3.0 # at most one lag-triggered reset per this many seconds: every reset costs a big keyframe
-MAX_BACKLOG = 8    # frames waiting for the viewer before we give up on them
+BACKLOG_S = 0.135  # this much video waiting for the viewer (8 frames at 60 fps) and we give up on it
 RESET_EVERY = 0.5  # seconds between keyframe requests while waiting for one
 
-TUNING = "video_codec_options=priority=0,max-bframes=0"
+TUNING = "video_codec_options="  # encoder options (see server_args)
 CONFIG_WAIT = 10   # seconds to wait for the encoder's first output before carrying on without that proof
 
 ACTION_DOWN, ACTION_UP, ACTION_MOVE, ACTION_CANCEL, ACTION_HOVER = 0, 1, 2, 3, 7
@@ -145,9 +145,13 @@ def server_args(opts, scid):
     a = [f"scid={scid:x}", "log_level=info", f"audio={'true' if opts['audio'] else 'false'}", "control=true", "video_codec=h264",
          "clipboard_autosync=false", "stay_awake=true", f"max_fps={opts['fps']}", f"video_bit_rate={opts['bitrate']}"]
     if opts.get("tuned", True):
-        # standard MediaCodec keys: realtime encoder priority, and no B-frames (each one holds a picture back).
-        # A phone whose encoder refuses them is restarted without them (Stream.start).
-        a.append(TUNING)
+        # Standard MediaCodec keys. The server always tells the encoder "60 fps" (frame-rate), so at 90/120 its rate
+        # control budgets each frame for 60 (frames twice too big) and the chip is clocked for 60 (it falls behind).
+        # operating-rate asks for clocks fast enough for the real rate; max-bframes=0: no frame is held back.
+        # A phone whose encoder refuses these is restarted without them (Stream.start).
+        a.append(f"{TUNING}frame-rate={opts['fps']},operating-rate={opts['fps']},max-bframes=0")
+    else:  # frame-rate alone is always safe: the server sets that key itself (to 60)
+        a.append(f"{TUNING}frame-rate={opts['fps']}")
     if opts["mode"] == "desktop":
         # flex display: the Android desktop is resized to the viewer window, like a real monitor
         a += [f"new_display={opts['res']}/{opts['dpi']}", "flex_display=true", "keep_active=true",
@@ -188,6 +192,7 @@ class Stream:
         self.error = ""
         self.cond = threading.Condition()
         self.q = deque()
+        self.max_backlog = max(8, round(int(opts["fps"]) * BACKLOG_S))  # in time, not frames: 120 fps gets 16
         self.ctl_lock = threading.Lock()
         self.config = b""
         self.dropping, self.lag_since, self.lag_ms, self.last_reset, self.last_catch = False, None, 0.0, 0.0, 0.0
@@ -357,7 +362,7 @@ class Stream:
             else:
                 parts = (b"\x02\x00", data)
             self.q.append(parts)  # joined once, on the pump thread (no copy per step)
-            overflow = len(self.q) > MAX_BACKLOG
+            overflow = len(self.q) > self.max_backlog
             self.cond.notify()
         if overflow:
             self.catch_up()

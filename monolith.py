@@ -131,8 +131,9 @@ def parse_opts(q):
     if app and not PACKAGE.match(app):
         raise ValueError("app must be a package name like com.sec.android.app.launcher")
     w, h = map(int, res.split("x"))
-    # ~0.12 bits per pixel per frame: sharp but light enough that a busy phone's encoder keeps up
-    bps = int(bitrate) * 1_000_000 if bitrate != "auto" else int(w * h * int(fps) * 0.12)
+    # ~0.12 bits per pixel per frame at 60 fps. Above 60, consecutive frames differ less, so bits grow with the square
+    # root of the rate, not linearly: 1080p120 gets 21 Mbps instead of 30 (smaller frames = less delay per frame)
+    bps = int(bitrate) * 1_000_000 if bitrate != "auto" else int(w * h * 60 * 0.12 * (int(fps) / 60) ** 0.5)
     return {"serial": q.get("serial"), "mode": mode, "res": res, "fps": fps, "bitrate": bps, "app": app, "audio": audio,
             "dpi": round(h * 160 / 1080)}  # desktop-sized UI at any resolution
 

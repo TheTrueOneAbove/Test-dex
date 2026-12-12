@@ -591,7 +591,8 @@ const metal = (c) => `linear-gradient(135deg, color-mix(in srgb, ${c} 55%, #fff)
 const GLASS_BLACK = "linear-gradient(180deg, #2b2c30 0%, #0c0c0e 38%, #121315 100%)";
 // a lens: optional barrel (stacked rings, so it stands proud), steel bezel, black throat, coated glass, a pin-point highlight
 // `ring`: a body colour for the bezel (Samsung colour-matches its lens rings to the frame since the S23)
-function lens(d, { dark = false, lift = 0, ring: rc } = {}) {
+// `tele`: a telephoto: same ring, but a much smaller window of glass inside it, like the real ones
+function lens(d, { dark = false, lift = 0, ring: rc, tele = false } = {}) {
   const l = el("i", { className: "lens" }); l.style.width = l.style.height = E(d);
   const mix = (c, k, p) => `color-mix(in srgb, ${c} ${p}%, ${k})`;
   const ring = rc ? `conic-gradient(from 20deg, ${rc}, ${mix(rc, "#000", 45)}, ${mix(rc, "#fff", 40)}, ${mix(rc, "#000", 55)}, ${rc})`
@@ -600,10 +601,11 @@ function lens(d, { dark = false, lift = 0, ring: rc } = {}) {
   const layers = [];
   for (let z = 0; z < lift; z += .6) layers.push([z, 0, rc ? mix(rc, "#000", 70) : dark ? "#1d1e21" : "#6f7278"]);
   // real camera glass reads near-black; the colour is only in the coating: a violet glint one side, a faint green the other
+  const g = tele ? 11 : 0;  // pushes the glass layers inward
   layers.push([lift, 0, "#0b0b0c"], [lift + .5, 0, ring], [lift + 1, 8, "#060607"],
-    [lift + 1.5, 17, "radial-gradient(circle, #0c0d10 52%, #22252b 54%, #040405 72%)"],
-    [lift + 2, 25, "radial-gradient(circle at 38% 34%, #2a303b, #0c0e13 38%, #020203 72%)"],
-    [lift + 2.3, 33, "radial-gradient(circle at 66% 70%, rgba(150,110,235,.30), transparent 60%), radial-gradient(circle at 30% 72%, rgba(90,200,160,.14), transparent 50%)"],
+    [lift + 1.5, 17 + g, "radial-gradient(circle, #0c0d10 52%, #22252b 54%, #040405 72%)"],
+    [lift + 2, 25 + g, "radial-gradient(circle at 38% 34%, #2a303b, #0c0e13 38%, #020203 72%)"],
+    [lift + 2.3, 33 + g, "radial-gradient(circle at 66% 70%, rgba(150,110,235,.30), transparent 60%), radial-gradient(circle at 30% 72%, rgba(90,200,160,.14), transparent 50%)"],
     [lift + 2.6, 0, "radial-gradient(circle at 33% 30%, rgba(255,255,255,.6) 0 3.5%, transparent 8%)"]);
   for (const [z, inset, bg] of layers) { const r = el("b"); Object.assign(r.style, { inset: inset + "%", background: bg, transform: `translateZ(${z}px)` }); l.append(r); }
   return l;
@@ -635,7 +637,7 @@ function buildPhone(info) {
     }
     if (info.tier === "ultra") { p.classList.add("ultra"); if (info.gen === 25) p.style.setProperty("--r", "17px"); }   // the S25 Ultra has rounder corners
     if (info.tier === "edge") p.style.setProperty("--t", "9px");
-    const dark = info.gen === 24, ultra = info.tier === "ultra", ring = info.gen === 25 ? frame : undefined;
+    const dark = info.gen >= 24, ultra = info.tier === "ultra", ring = undefined;   // S24/S25: black lens rings
     if (info.gen === 21) {          // the contour cut: a metal housing that flows out of the frame's top-left corner
       const col = (...k) => el("div", { style: "display:flex;flex-direction:column;align-items:center;gap:5em" }, ...k);
       rear.append(ultra
@@ -643,8 +645,9 @@ function buildPhone(info) {
               { side: frame, style: { justifyContent: "space-evenly" } })
         : mod(0, 0, 54, 112, "24em 12em 24em 0", metal(frame), [col(lens(24), lens(24), lens(24))], { side: frame, style: { justifyContent: "center" } }));
     } else if (ultra) {             // three big lenses down the side, a periscope lens, flash and laser AF beside them
-      rear.append(at(lens(28, { dark, lift: 2.5, ring }), 12, 14), at(lens(28, { dark, lift: 2.5, ring }), 12, 48), at(lens(28, { dark, lift: 2.5, ring }), 12, 82),
-        at(flash(), 52, 20, 1), at(sensor(), 54, 34, 1), at(lens(22, { dark, lift: 2.5, ring }), 49, 56));
+      // left: ultra-wide, main, 3x telephoto; right: 5x periscope. Both telephotos show only a small window of glass
+      rear.append(at(lens(28, { dark, lift: 2.5, ring }), 12, 14), at(lens(28, { dark, lift: 2.5, ring }), 12, 48), at(lens(24, { dark, lift: 2.5, ring, tele: true }), 14, 84),
+        at(flash(), 52, 20, 1), at(sensor(), 54, 34, 1), at(lens(20, { dark, lift: 2.5, ring, tele: true }), 50, 57));
     } else {                        // S22 to S25: three floating lenses, each with its own ring
       rear.append(at(lens(26, { dark, lift: 2.5, ring }), 14, 16), at(lens(26, { dark, lift: 2.5, ring }), 14, 49), at(lens(26, { dark, lift: 2.5, ring }), 14, 82),
         at(flash(), 50, 24, 1));

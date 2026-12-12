@@ -495,6 +495,25 @@ class StreamProtocol(unittest.TestCase):
             FakePhone.refuses_tuning = False
             st.stop()
 
+    def test_above_60_fps_pins_refresh_rate_and_restores_it(self):
+        self.st.stop()
+        calls = []
+        stream.adb_run = lambda *a, **k: calls.append(a) or type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        st = stream.Stream("adb", "j", "R5", parse_opts({"serial": "R5", "mode": "desktop", "fps": "120", "audio": "0"}), [].append, lambda: None)
+        FakePhone(st)
+        st.start()
+        self.assertIn(stream.refresh_pin(120), [c[-1] for c in calls])
+        self.assertIn("min_refresh_rate 120.0", stream.refresh_pin(120))
+        st.stop()
+        self.assertEqual([c[-1] for c in calls].count(stream.REFRESH_RESTORE), 1)
+        st.stop()  # a second stop must not restore again
+        self.assertEqual([c[-1] for c in calls].count(stream.REFRESH_RESTORE), 1)
+        calls.clear()                                                     # 60 fps leaves the phone's setting alone
+        st = stream.Stream("adb", "j", "R5", parse_opts({"serial": "R5", "mode": "desktop", "audio": "0"}), [].append, lambda: None)
+        FakePhone(st)
+        st.start(); st.stop()
+        self.assertFalse(any("refresh" in c[-1] for c in calls))
+
     def test_no_audio_socket_when_disabled(self):
         self.st.stop()
         st = stream.Stream("adb", "j", "R5", parse_opts({"serial": "R5", "mode": "desktop", "audio": "0"}), [].append, lambda: None)

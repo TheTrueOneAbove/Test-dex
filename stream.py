@@ -33,6 +33,20 @@ RESET_EVERY = 0.5  # seconds between keyframe requests while waiting for one
 TUNING = "video_codec_options="  # encoder options (see server_args)
 CONFIG_WAIT = 10   # seconds to wait for the encoder's first output before carrying on without that proof
 
+# The phone's own screen rate caps everything: the desktop's virtual display refreshes at the physical display's
+# current rate, and adaptive refresh drops that to 60 Hz (or lower) whenever the phone's screen is idle. While a
+# stream above 60 fps runs we pin it with Android's min/peak refresh settings. The originals are parked in a setting
+# on the phone itself, so even if Monolith is killed mid-stream the next stream still restores the real values.
+REFRESH_KEY = "monolith_refresh"
+def refresh_pin(fps):
+    return (f'r=$(settings get global {REFRESH_KEY}); if [ "$r" = null ]; then '
+            f'settings put global {REFRESH_KEY} "$(settings get system min_refresh_rate),$(settings get system peak_refresh_rate)"; fi; '
+            f"settings put system min_refresh_rate {fps}.0; settings put system peak_refresh_rate {fps}.0")
+REFRESH_RESTORE = (f'r=$(settings get global {REFRESH_KEY}); if [ "$r" != null ]; then '
+                   'for kv in min_refresh_rate=${r%%,*} peak_refresh_rate=${r#*,}; do k=${kv%%=*}; v=${kv#*=}; '
+                   'if [ "$v" = null ]; then settings delete system $k; else settings put system $k $v; fi; done; '
+                   f"settings delete global {REFRESH_KEY}; fi")
+
 ACTION_DOWN, ACTION_UP, ACTION_MOVE, ACTION_CANCEL, ACTION_HOVER = 0, 1, 2, 3, 7
 KEY_BACK, KEY_HOME, KEY_RECENTS = 4, 3, 187
 
@@ -200,6 +214,7 @@ class Stream:
         self.mins = deque(maxlen=6)  # per-second minimum of (arrival - capture time): the "healthy" baseline
         self.proc = self.listener = self.video = self.audio = self.ctl = None
         self.screen_off = False
+        self.refresh_pinned = False
         self.clip_seq = 0
         self.hids = set()  # virtual HID devices (mouse, gamepad) created on the phone so far
 
@@ -231,6 +246,12 @@ class Stream:
                     f"tcp:{self.listener.getsockname()[1]}")
         if r.returncode:
             raise RuntimeError("adb reverse failed:\n" + (r.stderr or r.stdout).strip())
+        if int(self.opts["fps"]) > 60:
+            self.refresh_pinned = True  # set first: a half-applied pin is still restored by stop()
+            try:
+                adb_run(self.adb, "-s", self.serial, "shell", refresh_pin(int(self.opts["fps"])), timeout=8)
+            except (OSError, subprocess.TimeoutExpired):
+                pass  # the stream still works, just at whatever rate the phone picks
         self._spawn()
         # the server connects video first, then audio (only if asked for), then control
         self.video = self._accept()
@@ -517,6 +538,12 @@ class Stream:
             try:
                 s.close()
             except (OSError, AttributeError):
+                pass
+        if self.refresh_pinned:
+            self.refresh_pinned = False
+            try:
+                adb_run(self.adb, "-s", self.serial, "shell", REFRESH_RESTORE, timeout=8)
+            except (OSError, subprocess.TimeoutExpired):
                 pass
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()

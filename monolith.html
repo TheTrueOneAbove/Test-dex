@@ -640,7 +640,7 @@ function buildPhone(info) {
     }
     if (info.tier === "ultra") { p.classList.add("ultra"); if (info.gen === 25) p.style.setProperty("--r", "17px"); }   // the S25 Ultra has rounder corners
     if (info.tier === "edge") p.style.setProperty("--t", "9px");
-    const dark = info.gen >= 24, ultra = info.tier === "ultra", ring = undefined;   // S24/S25: black lens rings
+    const dark = info.gen === 25, ultra = info.tier === "ultra", ring = undefined;   // black lens rings on the S25 series only; S22-S24 silver
     if (info.gen === 21) {          // the contour cut: a metal housing that flows out of the frame's top-left corner
       const col = (...k) => el("div", { style: "display:flex;flex-direction:column;align-items:center;gap:5em" }, ...k);
       rear.append(ultra

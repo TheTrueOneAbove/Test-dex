@@ -163,12 +163,14 @@ class FakePhone:
     """Speaks scrcpy v5.0.1's wire protocol to a Stream, in place of adb + the phone."""
 
     audio_codec = stream.OPUS  # 0 = the phone says it cannot capture audio
+    refuses_tuning = False     # True = the encoder dies when launched with the low-latency codec options
 
     def __init__(self, st):
-        self.st, self.control = st, bytearray()
+        self.st, self.control, self.spawns = st, bytearray(), []
         st._spawn = self.spawn
 
     def spawn(self):
+        self.spawns.append(stream.server_args(self.st.opts, self.st.scid))
         self.st.proc = type("P", (), {"poll": lambda s: None, "terminate": lambda s: None})()
         self.st.log = []
         port = self.st.listener.getsockname()[1]
@@ -179,6 +181,10 @@ class FakePhone:
             self.audio.sendall(struct.pack(">I", self.audio_codec))
         self.ctl = socket.create_connection(("127.0.0.1", port))
         threading.Thread(target=self._drain, daemon=True).start()
+        if self.refuses_tuning and stream.TUNING in self.spawns[-1]:
+            self.video.close()  # like a real server whose encoder threw: the stream ends before any output
+            return
+        self.video.sendall(struct.pack(">QI", stream.CONFIG, 8) + b"\x00\x00\x00\x01\x67SPS")  # encoder started
 
     def _drain(self):
         try:
@@ -462,6 +468,25 @@ class StreamProtocol(unittest.TestCase):
             self.assertTrue(st.alive)  # the video session is still up
         finally:
             FakePhone.audio_codec = stream.OPUS
+            st.stop()
+
+    def test_encoder_refusing_tuning_restarts_without_it(self):
+        self.st.stop()
+        out = []
+        st = stream.Stream("adb", "j", "R5", parse_opts({"serial": "R5", "mode": "desktop", "audio": "0"}), out.append, lambda: None)
+        FakePhone.refuses_tuning = True
+        try:
+            phone = FakePhone(st)
+            st.start()
+            self.assertEqual(len(phone.spawns), 2)
+            self.assertIn(stream.TUNING, phone.spawns[0])
+            self.assertNotIn(stream.TUNING, phone.spawns[1])
+            self.assertTrue(st.alive)
+            phone.session(1080, 1920)
+            phone.packet(b"KEY", 1000, key=True)
+            self.wait(lambda: any(isinstance(m, bytes) and m[:2] == b"\x02\x01" for m in out), "keyframe after retry")
+        finally:
+            FakePhone.refuses_tuning = False
             st.stop()
 
     def test_no_audio_socket_when_disabled(self):

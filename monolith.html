@@ -645,9 +645,9 @@ function buildPhone(info) {
               { side: frame, style: { justifyContent: "space-evenly" } })
         : mod(0, 0, 54, 112, "24em 12em 24em 0", metal(frame), [col(lens(24), lens(24), lens(24))], { side: frame, style: { justifyContent: "center" } }));
     } else if (ultra) {             // three big lenses down the side, a periscope lens, flash and laser AF beside them
-      // left: ultra-wide, main, 3x telephoto; right: 5x periscope. Both telephotos show only a small window of glass
-      rear.append(at(lens(28, { dark, lift: 2.5, ring }), 12, 14), at(lens(28, { dark, lift: 2.5, ring }), 12, 48), at(lens(24, { dark, lift: 2.5, ring, tele: true }), 14, 84),
-        at(flash(), 52, 20, 1), at(sensor(), 54, 34, 1), at(lens(20, { dark, lift: 2.5, ring, tele: true }), 50, 57));
+      // left: ultra-wide, main, periscope telephoto (full size); right, under the flash: the small 10 MP 3x telephoto
+      rear.append(at(lens(28, { dark, lift: 2.5, ring }), 12, 14), at(lens(28, { dark, lift: 2.5, ring }), 12, 48), at(lens(28, { dark, lift: 2.5, ring }), 12, 82),
+        at(flash(), 52, 20, 1), at(sensor(), 54, 34, 1), at(lens(15, { dark, lift: 2.5, ring, tele: true }), 52.5, 57));
     } else {                        // S22 to S25: three floating lenses, each with its own ring
       rear.append(at(lens(26, { dark, lift: 2.5, ring }), 14, 16), at(lens(26, { dark, lift: 2.5, ring }), 14, 49), at(lens(26, { dark, lift: 2.5, ring }), 14, 82),
         at(flash(), 50, 24, 1));

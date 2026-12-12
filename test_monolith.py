@@ -43,8 +43,14 @@ class Options(unittest.TestCase):
     def test_desktop_defaults(self):
         o = parse_opts({"serial": "R5", "mode": "desktop"})
         self.assertEqual((o["res"], o["fps"], o["dpi"], o["bitrate"]), ("1920x1080", "60", 160, 14929920))
+        o120 = parse_opts({"serial": "R5", "mode": "desktop", "fps": "120"})
+        self.assertEqual(o120["bitrate"], int(14929920 * 2 ** 0.5))  # grows with the square root of the frame rate
+        a = stream.server_args(o120, 1)
+        self.assertIn("max_fps=120", a)
+        self.assertIn("video_codec_options=frame-rate=120,operating-rate=120,max-bframes=0", a)
+        self.assertEqual(stream.Stream("adb", "j", "R5", o120, None, None).max_backlog, 16)  # same 135 ms as 8 at 60
         a = stream.server_args(o, 0xABC)
-        for want in ("scid=abc", "video_codec=h264", "audio=true", "video_codec_options=priority=0,max-bframes=0", "new_display=1920x1080/160", "flex_display=true",
+        for want in ("scid=abc", "video_codec=h264", "audio=true", "new_display=1920x1080/160", "flex_display=true",
                      "max_fps=60", "video_bit_rate=14929920"):
             self.assertIn(want, a)
 
@@ -181,7 +187,7 @@ class FakePhone:
             self.audio.sendall(struct.pack(">I", self.audio_codec))
         self.ctl = socket.create_connection(("127.0.0.1", port))
         threading.Thread(target=self._drain, daemon=True).start()
-        if self.refuses_tuning and stream.TUNING in self.spawns[-1]:
+        if self.refuses_tuning and any("operating-rate" in x for x in self.spawns[-1]):
             self.video.close()  # like a real server whose encoder threw: the stream ends before any output
             return
         self.video.sendall(struct.pack(">QI", stream.CONFIG, 8) + b"\x00\x00\x00\x01\x67SPS")  # encoder started
@@ -479,8 +485,8 @@ class StreamProtocol(unittest.TestCase):
             phone = FakePhone(st)
             st.start()
             self.assertEqual(len(phone.spawns), 2)
-            self.assertIn(stream.TUNING, phone.spawns[0])
-            self.assertNotIn(stream.TUNING, phone.spawns[1])
+            self.assertIn("video_codec_options=frame-rate=60,operating-rate=60,max-bframes=0", phone.spawns[0])
+            self.assertIn("video_codec_options=frame-rate=60", phone.spawns[1])  # the safe key stays
             self.assertTrue(st.alive)
             phone.session(1080, 1920)
             phone.packet(b"KEY", 1000, key=True)

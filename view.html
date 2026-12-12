@@ -120,6 +120,7 @@ function control(m) {
 
 /* ---------- decode: hardware H.264, newest frame wins ---------- */
 let dec = null, cfg = "", needKey = true, ts = 0, drawn = 0, decoded = 0, failures = 0;
+const maxQueue = Math.max(6, Math.round((+params.get("fps") || 60) / 10));   // ~100 ms of frames, at any frame rate
 let ready = Promise.resolve();              // frames wait here (in order) while a decoder is being opened
 
 function codecOf(b) {                      // avc1.PPCCLL from the SPS (config is prepended to every keyframe)
@@ -151,7 +152,7 @@ function decode(key, data) {
   }
   ready.then(() => {
     if (!dec || dec.state !== "configured" || (needKey && !key)) return;
-    if (dec.decodeQueueSize > 6) { needKey = true; send({ t: "sync" }); return; }   // viewer is behind: resync live
+    if (dec.decodeQueueSize > maxQueue) { needKey = true; send({ t: "sync" }); return; }   // viewer is behind: resync live
     needKey = false;
     dec.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: (ts += 1000), data }));
   });

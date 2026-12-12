@@ -44,7 +44,7 @@ class Options(unittest.TestCase):
         o = parse_opts({"serial": "R5", "mode": "desktop"})
         self.assertEqual((o["res"], o["fps"], o["dpi"], o["bitrate"]), ("1920x1080", "60", 160, 14929920))
         a = stream.server_args(o, 0xABC)
-        for want in ("scid=abc", "video_codec=h264", "audio=true", "new_display=1920x1080/160", "flex_display=true",
+        for want in ("scid=abc", "video_codec=h264", "audio=true", "video_codec_options=priority=0,max-bframes=0", "new_display=1920x1080/160", "flex_display=true",
                      "max_fps=60", "video_bit_rate=14929920"):
             self.assertIn(want, a)
 
@@ -135,6 +135,12 @@ class WebSocketFraming(unittest.TestCase):
 
     def test_accept_key(self):  # RFC 6455 section 1.3
         self.assertEqual(ws.accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+
+    def test_unmask_matches_bytewise_xor(self):
+        mask = b"\x9a\x01\xff\x37"
+        for n in (0, 1, 3, 4, 5, 127, 1000):
+            data = bytes(range(256))[:n] * 1 if n <= 256 else bytes(i % 251 for i in range(n))
+            self.assertEqual(ws.unmask(data, mask), bytes(c ^ mask[i % 4] for i, c in enumerate(data)))
 
     def test_recv_masked_text_and_ping(self):
         srv = socket.socket()

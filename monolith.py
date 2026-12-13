@@ -630,6 +630,22 @@ def quit_when_idle(server):
             return server.shutdown()
 
 
+def unblock_self(folder):
+    """Windows tags downloaded files ("from the internet", a hidden Zone.Identifier stream), and unzipping the download
+    copies that tag to every file, so SmartScreen asks on every launch. Once the user has chosen to run Monolith,
+    drop the tag from Monolith's own files so it doesn't ask again. (The installer's files never carry it.)"""
+    n = 0
+    for f in folder.rglob("*"):
+        try:
+            os.remove(f"{f}:Zone.Identifier")
+            n += 1
+        except OSError:
+            pass  # not tagged (the usual case), or not NTFS
+    if n:
+        log.info("removed the downloaded-file mark from %d of Monolith's files", n)
+    return n
+
+
 def already_running():
     """If Monolith is already open, bring it to the front and say so (one Monolith at a time)."""
     import urllib.request
@@ -670,6 +686,8 @@ def main():
     threading.Thread(target=HUB.track, daemon=True).start()
     if not smoke_out:
         threading.Thread(target=first_run, daemon=True).start()
+    if FROZEN and sys.platform == "win32":
+        threading.Thread(target=unblock_self, args=(Path(sys.executable).parent,), daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     print(f"Monolith running at {url}  (Ctrl+C to quit)", flush=True)
     serving = threading.Thread(target=server.serve_forever, daemon=True)

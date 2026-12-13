@@ -14,7 +14,26 @@ env:
   SCRCPY_SHA256: b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a5
 
 jobs:
+  server:  # Monolith Server: scrcpy-server built from source with Monolith's patches
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build Monolith Server
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          bash server/build.sh
+          unzip -l server/out/monolith-server | grep classes.dex
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monolith-server
+          path: server/out/monolith-server
+
   build:
+    needs: server
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -49,6 +68,11 @@ jobs:
           PY
           cp README.md dist/Monolith/
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: monolith-server
+          path: dist/Monolith
+
       - name: Smoke test (the real exe opens its own window and loads the app)
         shell: pwsh
         run: |
@@ -63,6 +87,7 @@ jobs:
           Get-Process adb -ErrorAction SilentlyContinue | Stop-Process -Force   # the adb server it started holds files open
           $log = Join-Path $env:APPDATA "Monolith/logs/monolith.log"
           if (Test-Path $log) { Get-Content $log }
+          if (-not (Test-Path dist/Monolith/monolith-server)) { Write-Host "Monolith Server missing"; exit 1 }
           $r = if (Test-Path $out) { Get-Content $out -Raw } else { "no result" }
           Write-Host "smoke: $r"
           # page title | VideoDecoder | AudioDecoder | MediaStreamTrackProcessor | Appearance tab present

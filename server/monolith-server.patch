@@ -1,0 +1,95 @@
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
+index 5ed4c73..ed0a96e 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
+@@ -61,6 +61,7 @@ public class NewDisplayCapture extends SurfaceCapture {
+     private final boolean vdDestroyContent;
+     private final boolean vdSystemDecorations;
+     private final boolean flexDisplay;
++    private final float maxFps; // Monolith: the virtual desktop runs at the stream's rate, not the phone screen's
+ 
+     private VideoConstraints videoConstraints;
+ 
+@@ -88,6 +89,7 @@ public class NewDisplayCapture extends SurfaceCapture {
+         this.vdDestroyContent = options.getVDDestroyContent();
+         this.vdSystemDecorations = options.getVDSystemDecorations();
+         this.flexDisplay = options.getFlexDisplay();
++        this.maxFps = options.getMaxFps();
+     }
+ 
+     @Override
+@@ -232,7 +234,7 @@ public class NewDisplayCapture extends SurfaceCapture {
+                 }
+             }
+             VirtualDisplay vd = ServiceManager.getDisplayManager()
+-                    .createNewVirtualDisplay("scrcpy", displaySize.getWidth(), displaySize.getHeight(), dpi, surface, flags);
++                    .createNewVirtualDisplay("Monolith", displaySize.getWidth(), displaySize.getHeight(), dpi, surface, flags, maxFps);
+             setCurrentVirtualDisplay(vd); // used for client resize
+             int virtualDisplayId = vd.getDisplay().getDisplayId();
+             Ln.i("New display: " + displaySize.getWidth() + "x" + displaySize.getHeight() + "/" + dpi + " (id=" + virtualDisplayId + ")");
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
+index 539681b..67f2ac9 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
+@@ -312,7 +312,8 @@ public class SurfaceEncoder implements AsyncProcessor {
+         format.setString(MediaFormat.KEY_MIME, videoMimeType);
+         format.setInteger(MediaFormat.KEY_BIT_RATE, bitRate);
+         // must be present to configure the encoder, but does not impact the actual frame rate, which is variable
+-        format.setInteger(MediaFormat.KEY_FRAME_RATE, 60);
++        // Monolith: the real rate, so rate control budgets each frame correctly at 90/120 fps (stock: always 60)
++        format.setInteger(MediaFormat.KEY_FRAME_RATE, maxFps > 60 ? Math.round(maxFps) : 60);
+         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+         if (Build.VERSION.SDK_INT >= AndroidVersions.API_24_ANDROID_7_0) {
+             format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
+diff --git a/server/src/main/java/com/genymobile/scrcpy/wrappers/DisplayManager.java b/server/src/main/java/com/genymobile/scrcpy/wrappers/DisplayManager.java
+index 1be04c3..17e2e1e 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/wrappers/DisplayManager.java
++++ b/server/src/main/java/com/genymobile/scrcpy/wrappers/DisplayManager.java
+@@ -11,6 +11,7 @@ import android.annotation.SuppressLint;
+ import android.annotation.TargetApi;
+ import android.content.Context;
+ import android.hardware.display.VirtualDisplay;
++import android.os.Build;
+ import android.os.Handler;
+ import android.view.Display;
+ import android.view.Surface;
+@@ -174,10 +175,39 @@ public final class DisplayManager {
+     }
+ 
+     public VirtualDisplay createNewVirtualDisplay(String name, int width, int height, int dpi, Surface surface, int flags) throws Exception {
++        return createNewVirtualDisplay(name, width, height, dpi, surface, flags, 0);
++    }
++
++    public VirtualDisplay createNewVirtualDisplay(String name, int width, int height, int dpi, Surface surface, int flags, float refreshRate)
++            throws Exception {
+         Constructor<android.hardware.display.DisplayManager> ctor = android.hardware.display.DisplayManager.class.getDeclaredConstructor(
+                 Context.class);
+         ctor.setAccessible(true);
+         android.hardware.display.DisplayManager dm = ctor.newInstance(FakeContext.get());
++        if (refreshRate > 60 && Build.VERSION.SDK_INT >= AndroidVersions.API_34_ANDROID_14) {
++            // Monolith: a new display otherwise runs at the phone screen's rate (60 Hz while DeX is up). Android 14+ lets
++            // the creator ask for a rate (VirtualDisplayConfig.setRequestedRefreshRate); anything unexpected -> stock path.
++            try {
++                android.hardware.display.VirtualDisplayConfig config = new android.hardware.display.VirtualDisplayConfig.Builder(name, width,
++                        height, dpi).setSurface(surface).setFlags(flags).setRequestedRefreshRate(refreshRate).build();
++                VirtualDisplay vd;
++                try {
++                    Method m = android.hardware.display.DisplayManager.class.getMethod("createVirtualDisplay",
++                            android.hardware.display.VirtualDisplayConfig.class);
++                    vd = (VirtualDisplay) m.invoke(dm, config);
++                } catch (NoSuchMethodException e) {
++                    Method m = android.hardware.display.DisplayManager.class.getMethod("createVirtualDisplay",
++                            android.hardware.display.VirtualDisplayConfig.class, Handler.class, VirtualDisplay.Callback.class);
++                    vd = (VirtualDisplay) m.invoke(dm, config, null, null);
++                }
++                if (vd != null) {
++                    Ln.i("Monolith: new display requested at " + refreshRate + " Hz");
++                    return vd;
++                }
++            } catch (Throwable e) {
++                Ln.w("Monolith: could not request " + refreshRate + " Hz, using the default rate (" + e + ")");
++            }
++        }
+         return dm.createVirtualDisplay(name, width, height, dpi, surface, flags);
+     }
+ 

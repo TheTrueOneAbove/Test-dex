@@ -170,6 +170,7 @@ class FakePhone:
 
     audio_codec = stream.OPUS  # 0 = the phone says it cannot capture audio
     refuses_tuning = False     # True = the encoder dies when launched with the low-latency codec options
+    refuses = ()               # server versions this phone will not run (they quit at startup)
 
     def __init__(self, st):
         self.st, self.control, self.spawns = st, bytearray(), []
@@ -177,6 +178,7 @@ class FakePhone:
 
     def spawn(self):
         self.spawns.append(stream.server_args(self.st.opts, self.st.scid))
+        self.versions = getattr(self, "versions", []) + [self.st.version]
         self.st.proc = type("P", (), {"poll": lambda s: None, "terminate": lambda s: None})()
         self.st.log = []
         port = self.st.listener.getsockname()[1]
@@ -187,7 +189,7 @@ class FakePhone:
             self.audio.sendall(struct.pack(">I", self.audio_codec))
         self.ctl = socket.create_connection(("127.0.0.1", port))
         threading.Thread(target=self._drain, daemon=True).start()
-        if self.refuses_tuning and any("operating-rate" in x for x in self.spawns[-1]):
+        if (self.refuses_tuning and any("operating-rate" in x for x in self.spawns[-1])) or self.st.version in self.refuses:
             self.video.close()  # like a real server whose encoder threw: the stream ends before any output
             return
         self.video.sendall(struct.pack(">QI", stream.CONFIG, 8) + b"\x00\x00\x00\x01\x67SPS")  # encoder started
@@ -494,6 +496,33 @@ class StreamProtocol(unittest.TestCase):
         finally:
             FakePhone.refuses_tuning = False
             st.stop()
+
+    def test_monolith_server_first_scrcpy_server_as_fallback(self):
+        self.st.stop()
+        servers = [("monolith-server", stream.MONOLITH_VERSION), ("scrcpy-server", stream.SERVER_VERSION)]
+        opts = parse_opts({"serial": "R7", "mode": "desktop", "audio": "0"})
+        st = stream.Stream("adb", servers, "R7", opts, [].append, lambda: None)
+        phone = FakePhone(st)
+        st.start()  # a phone that runs it: Monolith Server, first try
+        self.assertEqual(phone.versions, [stream.MONOLITH_VERSION])
+        st.stop()
+        FakePhone.refuses = (stream.MONOLITH_VERSION,)
+        try:
+            st = stream.Stream("adb", servers, "R8", opts, [].append, lambda: None)
+            phone = FakePhone(st)
+            st.start()  # it quits (tuned, then untuned): scrcpy's server takes over, with the low-latency options
+            self.assertEqual(phone.versions, [stream.MONOLITH_VERSION] * 2 + [stream.SERVER_VERSION])
+            self.assertIn("video_codec_options=frame-rate=60,operating-rate=60,max-bframes=0", phone.spawns[-1])
+            self.assertTrue(st.alive)
+            st.stop()
+            st = stream.Stream("adb", servers, "R8", opts, [].append, lambda: None)
+            phone = FakePhone(st)
+            st.start()  # remembered: no time lost on the next start
+            self.assertEqual(phone.versions, [stream.SERVER_VERSION])
+            st.stop()
+        finally:
+            FakePhone.refuses = ()
+            stream.MONOLITH_FAILED.discard("R8")
 
     def test_above_60_fps_pins_refresh_rate_and_restores_it(self):
         self.st.stop()

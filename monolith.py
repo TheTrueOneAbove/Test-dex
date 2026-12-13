@@ -20,6 +20,7 @@ import applog
 import logging
 import lsfg
 import native
+import stream
 import ws
 from stream import Stream
 
@@ -48,12 +49,18 @@ SEP = "@@MONOLITH@@"
 BATTERY_STATUS = {"2": "Charging", "3": "Discharging", "4": "Not charging", "5": "Full"}
 
 
+def phone_servers():
+    """Monolith Server first, scrcpy's own server as the fallback (either alone works)."""
+    return [(p, v) for n, v in (("monolith-server", stream.MONOLITH_VERSION), ("scrcpy-server", stream.SERVER_VERSION))
+            if (p := find_tool(n))]
+
+
 def find_tool(name):
     """PATH first, then the scrcpy folder bundled next to this file (or a system install, for the phone server)."""
     found = shutil.which(name)
     if found:
         return found
-    spots = list(HERE.glob(f"scrcpy*/{name}*"))
+    spots = [HERE / name, *HERE.glob(f"scrcpy*/{name}*")]
     if name == "scrcpy-server":
         scrcpy = shutil.which("scrcpy")
         spots += [Path(scrcpy).parent / name] if scrcpy else []
@@ -186,7 +193,7 @@ class Hub:
 
     def snapshot(self):
         with self.cond:
-            return {"version": self.version, "server": bool(find_tool("scrcpy-server")), "adb": bool(find_tool("adb")),
+            return {"version": self.version, "server": bool(phone_servers()), "adb": bool(find_tool("adb")),
                     "devices": [{"serial": s, **d} for s, d in self.devices.items()],
                     "specs": dict(self.specs),
                     "sessions": {s: {"running": s in self.streams, "error": self.errors.get(s, "")}
@@ -336,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
             opts = parse_opts(q)
             if HUB.devices.get(opts["serial"], {}).get("state") != "device":
                 raise ValueError("Phone not connected, or USB debugging not allowed on it yet.")
-            adb, jar = find_tool("adb"), find_tool("scrcpy-server")
+            adb, jar = find_tool("adb"), phone_servers()
             if not (adb and jar):
                 raise ValueError("adb or the phone-side server is missing.")
         except ValueError as e:
@@ -435,7 +442,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Phone not connected, or USB debugging not allowed on it yet.")
             if self.path == "/api/open":
                 opts = parse_opts(body)
-                if not (find_tool("adb") and find_tool("scrcpy-server")):
+                if not (find_tool("adb") and phone_servers()):
                     raise ValueError("adb or the phone-side server is missing.")
                 url = f"http://{self.headers['Host']}/view?" + urlencode({**body, "serial": serial})
                 app_window(url, "1280,760" if opts["mode"] == "desktop" else "520,900", "Monolith · " + HUB.devices.get(serial, {}).get("model", "Phone"))

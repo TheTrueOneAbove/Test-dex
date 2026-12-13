@@ -55,7 +55,10 @@ jobs:
           # mark the exe as downloaded, like unzipping the release does; Monolith must remove the mark itself
           Set-Content -Path dist/Monolith/Monolith.exe -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
           $out = Join-Path $pwd "smoke.txt"
-          $p = Start-Process dist/Monolith/Monolith.exe -ArgumentList "--smoke", "`"$out`"" -PassThru
+          # CreateProcess, not ShellExecute: the shell would stop on its own "downloaded file" warning on this headless runner
+          $si = New-Object System.Diagnostics.ProcessStartInfo (Resolve-Path dist/Monolith/Monolith.exe), "--smoke `"$out`""
+          $si.UseShellExecute = $false
+          $p = [System.Diagnostics.Process]::Start($si)
           if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host "timed out" }
           Get-Process adb -ErrorAction SilentlyContinue | Stop-Process -Force   # the adb server it started holds files open
           $log = Join-Path $env:APPDATA "Monolith/logs/monolith.log"

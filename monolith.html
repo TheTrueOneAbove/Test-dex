@@ -354,7 +354,21 @@
         </ol>
         <div class="row-actions"><button class="primary" id="cap">Open capture viewer</button></div>
         <p class="hint">The viewer picks the card for you (not your webcam) and plays only the card's own audio. It says if the card is delivering under 50 fps.
-          View-only: use the phone's own mouse and keyboard, or connect adb over Wi-Fi for the other features.</p>
+          Pick a resolution in the viewer's top bar; DeX looks sharpest when its external screen is set to the same one.</p>
+      </div>
+      <h2>Keyboard &amp; mouse</h2>
+      <div class="card" style="padding:1.1rem 1.3rem">
+        <p class="hint" style="margin-top:0">The viewer sends this PC's keyboard and mouse to the phone (as a real keyboard and mouse, so DeX shows its own cursor).
+          It needs adb: a USB cable from the phone to this PC, or wireless debugging. With only the hub plugged into the phone, pair it over Wi-Fi once:
+          on the phone, <b>Developer options → Wireless debugging → Pair device with pairing code</b>.</p>
+        <div class="row-actions">
+          <input type="text" id="wf-pair" placeholder="IP address &amp; port, e.g. 192.168.1.20:37123" spellcheck="false" style="flex:1;min-width:12rem">
+          <input type="text" id="wf-code" placeholder="6-digit code" inputmode="numeric" maxlength="6" spellcheck="false" style="width:8rem">
+          <button class="ghost" id="wf-pair-go">Pair</button></div>
+        <div class="row-actions">
+          <input type="text" id="wf-addr" placeholder="Then the IP address &amp; port on the Wireless debugging screen" spellcheck="false" style="flex:1;min-width:12rem">
+          <button class="ghost" id="wf-connect">Connect</button></div>
+        <p class="hint" id="wf-msg" aria-live="polite"></p>
       </div>
     </section>
 
@@ -559,6 +573,16 @@ $("go").onclick = async () => {
   say(r.error || (running ? "Stopped." : "Opened in its own window. Close it or press Stop to end."), !!r.error);
 };
 
+// wireless debugging: pair once, then connect (the phone shows a different port for each)
+async function wifi(body, busy) {
+  $("wf-msg").textContent = busy;
+  try {
+    const r = await fetch("/api/adb", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+    $("wf-msg").textContent = r.error || (r.ok ? (body.action === "pair" ? "Paired. Now connect with the address on the Wireless debugging screen." : "Connected. Open the capture viewer.") : r.text || "That didn't work.");
+  } catch { $("wf-msg").textContent = "Monolith isn't answering."; }
+}
+$("wf-pair-go").onclick = () => wifi({ action: "pair", addr: $("wf-pair").value, code: $("wf-code").value }, "Pairing…");
+$("wf-connect").onclick = () => wifi({ action: "connect", addr: $("wf-addr").value }, "Connecting…");
 $("cap").onclick = () => fetch("/api/capture", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 
 /* ---------- 3D phone ---------- */

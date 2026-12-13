@@ -126,7 +126,9 @@ def parse_opts(q):
     mode, res, fps = q.get("mode"), q.get("res", "1920x1080"), str(q.get("fps", "60"))
     bitrate, app = str(q.get("bitrate", "auto")), (q.get("app") or "").strip()
     audio = str(q.get("audio", "1")).lower() in ("1", "true")
-    if mode not in ("desktop", "mirror") or res not in RESOLUTIONS or fps not in FPS or bitrate not in BITRATES:
+    if mode == "keys":
+        audio = False  # keyboard + mouse only: the capture card brings picture and sound
+    if mode not in ("desktop", "mirror", "keys") or res not in RESOLUTIONS or fps not in FPS or bitrate not in BITRATES:
         raise ValueError("invalid option")
     if app and not PACKAGE.match(app):
         raise ValueError("app must be a package name like com.sec.android.app.launcher")
@@ -330,6 +332,8 @@ class Handler(BaseHTTPRequestHandler):
         sock = ws.WebSocket(self.connection, self.rfile)
         serial = opts["serial"]
         stream = Stream(adb, jar, serial, opts, sock.send, sock.close)
+        if opts["mode"] == "keys":
+            serial += " keys"  # its own slot: it must not stop (or be stopped by) a video stream of the same phone
         HUB.attach(serial, stream)
         try:
             stream.start()
@@ -389,6 +393,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/capture":  # HDMI capture card: no phone connection needed, the PC just reads the card
                 app_window(f"http://{self.headers['Host']}/capture", "1280,760")
                 return self.send(200, {"ok": True})
+            if self.path == "/api/adb":
+                return self.send(200, adb_wifi(body))
             if self.path == "/api/app":
                 return self.send(200, app_action(body))
             if self.path == "/api/devices":
@@ -419,6 +425,35 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, {"ok": True})
         except (ValueError, KeyError, json.JSONDecodeError, OSError, RuntimeError) as e:
             self.send(400, {"error": str(e)})
+
+
+ADDR = re.compile(r"^[A-Za-z0-9.\-]{1,253}:\d{1,5}$")
+
+
+def adb_wifi(body):
+    """Wireless debugging: `adb pair` (once per PC) and `adb connect`. For a phone that is only on a hub + capture card."""
+    adb = find_tool("adb")
+    if not adb:
+        raise ValueError("adb is missing.")
+    addr = str(body.get("addr", "")).strip()
+    if not ADDR.match(addr):
+        raise ValueError("Type the IP address and port the phone shows, like 192.168.1.20:37123.")
+    if body.get("action") == "pair":
+        code = str(body.get("code", "")).strip()
+        if not re.fullmatch(r"\d{6}", code):
+            raise ValueError("The pairing code is the 6 digits the phone shows.")
+        args = ["pair", addr, code]
+    elif body.get("action") == "connect":
+        args = ["connect", addr]
+    else:
+        raise ValueError("Unknown action.")
+    try:
+        r = subprocess.run([adb, *args], capture_output=True, text=True, errors="replace", timeout=20,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "text": "The phone did not answer. Check both are on the same Wi-Fi."}
+    out = (r.stdout + r.stderr).strip()
+    return {"ok": r.returncode == 0 and not re.search(r"fail|unable|cannot|refused|error", out, re.I), "text": out}
 
 
 def devices_file():

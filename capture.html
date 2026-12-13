@@ -5,13 +5,16 @@
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: #000; color: #f5f5f7; font: 14px system-ui, "Segoe UI", sans-serif; overflow: hidden; }
-  video { width: 100vw; height: 100vh; object-fit: contain; background: #000; display: block; }
+  video, canvas { width: 100vw; height: 100vh; object-fit: contain; background: #000; display: block; }
+  body.locked { cursor: none; }
+  #kb { font-size: .8125rem; color: #aeaeb2; padding: 0 .3rem; white-space: nowrap; }
+  #kb.on { color: #30d158; }
   #bar { position: fixed; top: .75rem; left: 50%; transform: translateX(-50%); display: flex; gap: .5rem; align-items: center;
          padding: .45rem .6rem; border-radius: .9rem; background: rgba(28,28,30,.72); backdrop-filter: blur(20px) saturate(1.6);
          transition: opacity .25s ease; }
   #bar.hide { opacity: 0; pointer-events: none; }
   select, button { font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 0; border-radius: .5rem; padding: .4rem .7rem; }
-  button { cursor: pointer; } button:active { transform: scale(.96); }
+  button { cursor: pointer; white-space: nowrap; } button:active { transform: scale(.96); }
   #msg { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 2rem; color: #aeaeb2; pointer-events: none; }
   #hint { position: fixed; left: 50%; bottom: 2.2rem; transform: translateX(-50%); padding: .5rem .9rem; border-radius: .6rem; background: rgba(28,28,30,.85); color: #ffd60a; font-size: .8125rem; }
   #tap { position: fixed; inset: 0; margin: auto; width: 12rem; height: 3rem; border-radius: .7rem; background: #0a84ff; color: #fff; font-weight: 600; }
@@ -22,14 +25,23 @@
 </style></head>
 <body>
 <video id="v" autoplay playsinline></video>
+<canvas id="c" hidden></canvas>
 <div id="msg"><div><h2 id="t">Looking for a capture card…</h2><p id="d"></p></div></div>
-<div id="bar"><select id="dev" aria-label="Capture device"></select><button id="full">Full screen</button></div>
+<div id="bar"><select id="dev" aria-label="Capture device"></select>
+  <select id="res" aria-label="Resolution">
+    <option value="auto">Auto (1080p 60)</option><option value="3840x2160@30">4K 30</option><option value="2560x1440@60">1440p 60</option>
+    <option value="1920x1080@60">1080p 60</option><option value="1920x1080@30">1080p 30</option><option value="1280x720@60">720p 60</option>
+    <option value="1280x720@120">720p 120</option></select>
+  <select id="phone" aria-label="Send keyboard and mouse to"><option value="">Keyboard &amp; mouse: off</option></select>
+  <span id="kb"></span><button id="full">Full screen</button></div>
 <div id="hud"></div>
 <div id="hint" hidden>Under 50 fps: set DeX's external screen to 1920×1080 on the phone. A 4K signal usually comes out of a capture card at 30 fps.</div>
 <button id="tap" hidden>Click to start</button>
 <script>
 const $ = (id) => document.getElementById(id), v = $("v");
 let stream, hideTimer, openId = "", gen = 0;
+const cv = $("c"), ctx = cv.getContext("2d", { alpha: false, desynchronized: true });
+let reader = null;
 const say = (t, d = "") => { $("t").textContent = t; $("d").textContent = d; $("msg").hidden = !t; };
 
 // Which device is the capture card? Rank by name: capture-card names first, built-in webcams last.
@@ -59,7 +71,8 @@ let frames = 0, slow = 0, shown = "";
 async function open(cam, mics) {
   const mine = ++gen;
   stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
-  const video = { deviceId: { exact: cam.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } };
+  const [w, h, fps] = (($("res").value === "auto" ? "" : $("res").value) || "1920x1080@60").split(/[x@]/).map(Number);
+  const video = { deviceId: { exact: cam.deviceId }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps } };
   const mic = audioFor(cam, mics);
   const off = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   try { stream = await navigator.mediaDevices.getUserMedia({ video, ...(mic ? { audio: { deviceId: { exact: mic.deviceId }, ...off } } : {}) }); }
@@ -67,9 +80,30 @@ async function open(cam, mics) {
   if (mine !== gen) return stream.getTracks().forEach((t) => t.stop());
   openId = cam.deviceId; localStorage.setItem("capCard", cam.deviceId); $("dev").value = cam.deviceId;
   stream.getVideoTracks()[0].onended = () => reopen();   // unplugged or taken by another app
-  v.srcObject = stream; v.muted = !stream.getAudioTracks().length; say("");
-  try { await v.play(); $("tap").hidden = true; } catch { $("tap").hidden = false; }
+  const lowLatency = render(stream.getVideoTracks()[0]);
+  // with the fast path the <video> only plays the card's sound; otherwise it shows the picture too
+  const sound = stream.getAudioTracks().length;
+  v.srcObject = lowLatency ? (sound ? new MediaStream(stream.getAudioTracks()) : null) : stream; v.muted = !sound; say("");
+  if (v.srcObject) { try { await v.play(); $("tap").hidden = true; } catch { $("tap").hidden = false; } }   // nothing to play: no wait
   const s = stream.getVideoTracks()[0].getSettings(); shown = `${s.width}×${s.height}`; frames = 0; slow = 0; hud(); $("hint").hidden = true;
+}
+// Fast path: each frame is drawn the moment the card delivers it, on a desynchronized canvas (no <video> pipeline,
+// no compositor queue), and only the newest frame is ever kept (maxBufferSize 1). Saves about a frame of delay.
+function render(track) {
+  reader?.cancel().catch(() => {});
+  reader = null;
+  if (!("MediaStreamTrackProcessor" in window)) { v.hidden = false; cv.hidden = true; return false; }
+  const r = reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
+  v.hidden = true; cv.hidden = false;
+  (async () => {
+    for (;;) {
+      const { value: f, done } = await r.read().catch(() => ({ done: true }));
+      if (done || r !== reader) { f?.close(); return; }
+      if (cv.width !== f.displayWidth || cv.height !== f.displayHeight) { cv.width = f.displayWidth; cv.height = f.displayHeight; }
+      ctx.drawImage(f, 0, 0); f.close(); frames++;
+    }
+  })();
+  return true;
 }
 function hud(fps) { $("hud").textContent = `${shown}${fps ? ` @ ${fps} fps` : ""}${stream?.getAudioTracks().length ? " · audio" : " · no audio"}`; }
 
@@ -80,7 +114,7 @@ setInterval(() => {
   slow = fps && fps < 50 ? slow + 1 : 0;
   $("hint").hidden = slow < 4;   // set DeX's external screen to 1920x1080: a 4K signal comes out of cheap cards at 30 fps
 }, 1000);
-(function count() { v.requestVideoFrameCallback ? v.requestVideoFrameCallback(() => { frames++; count(); }) : setTimeout(count, 100); })();
+(function count() { v.requestVideoFrameCallback ? v.requestVideoFrameCallback(() => { if (!reader) frames++; count(); }) : setTimeout(count, 100); })();
 
 async function reopen() {
   try {
@@ -94,7 +128,113 @@ async function reopen() {
 (async () => { try { await permission(); } catch (e) { return say("Can't open the capture card", e.name === "NotAllowedError" ? "Allow camera access for this window." : String(e.message || e)); } reopen(); })();
 $("dev").onchange = async (e) => { localStorage.setItem("capCard", e.target.value); const { cams, mics } = await devices(); const c = cams.find((d) => d.deviceId === e.target.value); c && open(c, mics).catch((x) => say("Can't open that device", String(x.message || x))); };
 navigator.mediaDevices?.addEventListener("devicechange", () => setTimeout(reopen, 400));
+$("res").value = localStorage.getItem("capRes") || "auto";
+$("res").onchange = async (e) => { localStorage.setItem("capRes", e.target.value); const { cams, mics } = await devices(); const c = cams.find((d) => d.deviceId === openId) || cams[0];
+  c && open(c, mics).catch((x) => say("The card can't do that resolution", String(x.message || x))); };
 $("tap").onclick = () => v.play().then(() => $("tap").hidden = true);
-$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+// in full screen, keyboard lock lets keys Windows normally keeps (Win, Alt+Tab, Esc) go to DeX; hold Esc to leave
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen()
+  : document.documentElement.requestFullscreen().then(() => ws && navigator.keyboard?.lock?.()).catch(() => {});
 addEventListener("pointermove", () => { $("bar").classList.remove("hide"); clearTimeout(hideTimer); hideTimer = setTimeout(() => $("bar").classList.add("hide"), 2500); });
+
+/* ---------- keyboard + mouse -> the phone (over adb: USB, or Wi-Fi when the phone is only on the hub) ----------
+   The keyboard is a real USB-style HID keyboard on the phone, the mouse a real HID mouse: DeX shows its own cursor
+   and the phone's keyboard layout applies, exactly like plugging them into the hub. */
+const HID = { Enter: 40, Escape: 41, Backspace: 42, Tab: 43, Space: 44, Minus: 45, Equal: 46, BracketLeft: 47, BracketRight: 48,
+  Backslash: 49, Semicolon: 51, Quote: 52, Backquote: 53, Comma: 54, Period: 55, Slash: 56, CapsLock: 57, PrintScreen: 70,
+  ScrollLock: 71, Pause: 72, Insert: 73, Home: 74, PageUp: 75, Delete: 76, End: 77, PageDown: 78, ArrowRight: 79, ArrowLeft: 80,
+  ArrowDown: 81, ArrowUp: 82, NumLock: 83, NumpadDivide: 84, NumpadMultiply: 85, NumpadSubtract: 86, NumpadAdd: 87, NumpadEnter: 88,
+  Numpad0: 98, NumpadDecimal: 99, IntlBackslash: 100, ContextMenu: 101 };
+for (let i = 0; i < 26; i++) HID["Key" + String.fromCharCode(65 + i)] = 4 + i;
+for (let i = 1; i <= 9; i++) { HID["Digit" + i] = 29 + i; HID["Numpad" + i] = 88 + i; }
+HID.Digit0 = 39;
+for (let i = 1; i <= 12; i++) HID["F" + i] = 57 + i;
+const MOD = { ControlLeft: 1, ShiftLeft: 2, AltLeft: 4, MetaLeft: 8, ControlRight: 16, ShiftRight: 32, AltRight: 64, MetaRight: 128 };
+
+let ws = null, wantPhone = null, mods = 0, held = [], gb = 0, mdx = 0, mdy = 0, flushT = 0, lastSend = 0;
+const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+const kbStatus = (t, on = false) => { $("kb").textContent = t; $("kb").className = on ? "on" : ""; };
+const report = () => send({ t: "kb", m: mods, k: held.slice(-6) });   // full state every time: nothing can stick
+
+function onKey(e, down) {
+  if (ws?.readyState !== 1 || e.target.tagName === "SELECT") return;
+  const bit = MOD[e.code], u = HID[e.code];
+  if (bit === undefined && u === undefined) return;
+  e.preventDefault();
+  if (bit) mods = down ? mods | bit : mods & ~bit;
+  else if (down) { if (e.repeat) return; held = held.filter((k) => k !== u).concat(u); }   // the phone repeats a held key itself
+  else held = held.filter((k) => k !== u);
+  report();
+}
+addEventListener("keydown", (e) => onKey(e, true));
+addEventListener("keyup", (e) => onKey(e, false));
+function releaseAll() {   // window lost focus: let go of everything, or the phone would see keys held forever
+  if (mods || held.length) { mods = 0; held = []; report(); }
+  if (gb) { gb = 0; send({ t: "m", x: 0, y: 0, b: 0 }); }
+}
+addEventListener("blur", releaseAll);
+
+// Mouse: raw motion while the pointer is locked. Sent at most every 4 ms (not once per screen frame, which would add
+// up to 16 ms), using pointerrawupdate (the mouse's own rate, before the browser's frame) where the browser has it.
+const locked = () => !!document.pointerLockElement;
+function flush() {
+  flushT = 0;
+  if (mdx || mdy) { send({ t: "m", x: mdx, y: mdy, b: gb }); mdx = mdy = 0; lastSend = performance.now(); }
+}
+function moved(e) {
+  if (!locked()) return;
+  mdx += e.movementX; mdy += e.movementY;
+  const wait = 4 - (performance.now() - lastSend);
+  if (wait <= 0) flush(); else if (!flushT) flushT = setTimeout(flush, wait);
+}
+addEventListener("onpointerrawupdate" in window ? "pointerrawupdate" : "mousemove", moved);
+for (const [ev, down] of [["mousedown", 1], ["mouseup", 0]]) addEventListener(ev, (e) => {
+  if (!locked()) {   // a click on the picture hands the mouse to the phone
+    if (down && ws?.readyState === 1 && !e.target.closest("#bar")) { const t = cv.hidden ? v : cv; t.requestPointerLock?.({ unadjustedMovement: true })?.catch?.(() => t.requestPointerLock()); }
+    return;
+  }
+  e.preventDefault(); clearTimeout(flushT); flushT = 0;
+  gb = e.buttons & 31; send({ t: "m", x: mdx, y: mdy, b: gb }); mdx = mdy = 0;   // motion first, then the click
+});
+addEventListener("contextmenu", (e) => locked() && e.preventDefault());
+addEventListener("wheel", (e) => { if (!locked()) return; e.preventDefault();
+  const n = Math.max(-127, Math.min(127, Math.round(-e.deltaY / (e.deltaMode === 0 ? 100 : 1)))) || -Math.sign(e.deltaY);
+  send({ t: "m", x: 0, y: 0, b: gb, w: n }); }, { passive: false });
+document.addEventListener("pointerlockchange", () => {
+  document.body.classList.toggle("locked", locked());
+  if (!locked() && gb) { gb = 0; send({ t: "m", x: 0, y: 0, b: 0 }); }
+  if (ws?.readyState === 1) kbStatus(locked() ? "Mouse on phone · Esc to get it back" : "Click the picture to use the mouse", true);
+});
+
+function connect(serial) {
+  wantPhone = serial; localStorage.setItem("capPhone", serial || "off");
+  if (ws) { const old = ws; ws = null; old.onclose = null; old.close(); }
+  releaseAll(); document.exitPointerLock?.();
+  if (!serial) return kbStatus("");
+  kbStatus("Connecting…");
+  const s = ws = new WebSocket(`ws://${location.host}/ws?serial=${encodeURIComponent(serial)}&mode=keys`);
+  s.onmessage = (ev) => { if (typeof ev.data !== "string") return; const m = JSON.parse(ev.data);
+    if (m.k === "hello") kbStatus("Click the picture to use the mouse", true);
+    else if (m.k === "error") kbStatus(m.text.split("\n")[0]); };
+  s.onclose = () => { if (ws !== s) return; ws = null; document.exitPointerLock?.(); kbStatus("Phone disconnected · retrying");
+    setTimeout(() => wantPhone === serial && !ws && connect(serial), 3000); };
+}
+$("phone").onchange = (e) => connect(e.target.value);
+
+// phones adb can see (USB, or Wi-Fi after pairing in Monolith's Capture tab); refreshed every few seconds
+async function phones() {
+  try {
+    const st = await fetch("/api/state").then((r) => r.json());
+    const list = st.devices.filter((d) => d.state === "device");
+    const cur = $("phone").value;
+    $("phone").replaceChildren(Object.assign(document.createElement("option"), { value: "", textContent: "Keyboard & mouse: off" }),
+      ...list.map((d) => Object.assign(document.createElement("option"), { value: d.serial, textContent: `Keyboard & mouse → ${d.model}` })));
+    const saved = localStorage.getItem("capPhone");
+    const pick = list.some((d) => d.serial === cur) ? cur : saved === "off" ? "" : list.find((d) => d.serial === saved)?.serial ?? (list.length === 1 ? list[0].serial : "");
+    $("phone").value = pick;
+    if (pick !== (wantPhone || "") && pick) connect(pick);
+    else if (!pick && wantPhone && !list.length) kbStatus("Phone not found: connect it by USB or pair it over Wi-Fi in Monolith");
+  } catch { /* Monolith is restarting */ }
+}
+phones(); setInterval(phones, 3000);
 </script></body></html>

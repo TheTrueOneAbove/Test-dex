@@ -106,7 +106,11 @@ def resize_display(w, h):
 
 # ---- virtual HID devices (UHID): a real Android mouse and gamepad ----------------------------------------------------
 # Descriptors are copied byte for byte from scrcpy v5.0.1 (hid_mouse.c / hid_gamepad.c).
-HID_MOUSE, HID_PAD = 2, 3
+HID_KB, HID_MOUSE, HID_PAD = 1, 2, 3
+# standard boot keyboard (HID 1.11 appendix B.1): modifier byte, reserved byte, six key usages; LED output report
+KB_DESC = bytes.fromhex(
+    "05010906a101050719e029e715002501750195088102950175088101950575010508190129059102950175039101950675081500256505071900296581"
+    "00c0")
 MOUSE_DESC = bytes.fromhex(
     "05010902a1010901a1000509190129051500250195057501810295017503810105010930093109381581257f750895038106050c0a38021581257f750895018106c0c0")
 PAD_DESC = bytes.fromhex(
@@ -123,6 +127,12 @@ def uhid_input(hid_id, data):
 
 def uhid_destroy(hid_id):
     return struct.pack(">BH", 14, hid_id)
+
+
+def kb_report(mods, keys):
+    """8-byte keyboard report: the full state (modifier bits + up to six held keys), so a lost one can't stick a key."""
+    keys = [k for k in keys if 4 <= k <= 0x65][:6]
+    return bytes([mods & 0xFF, 0, *keys, *[0] * (6 - len(keys))])
 
 
 def mouse_reports(buttons, dx, dy, wheel=0, hpan=0):
@@ -156,6 +166,8 @@ def pad_report(axes, lt, rt, mask):
 # ---- server launch options -------------------------------------------------------------------------------------
 def server_args(opts, scid):
     """Validated launch options -> `key=value` args for the phone-side server."""
+    if opts["mode"] == "keys":  # keyboard + mouse only (the picture comes from a capture card): no video, no audio
+        return [f"scid={scid:x}", "log_level=info", "video=false", "audio=false", "control=true", "clipboard_autosync=false"]
     a = [f"scid={scid:x}", "log_level=info", f"audio={'true' if opts['audio'] else 'false'}", "control=true", "video_codec=h264",
          "clipboard_autosync=false", "stay_awake=true", f"max_fps={opts['fps']}", f"video_bit_rate={opts['bitrate']}"]
     if opts.get("tuned", True):
@@ -253,6 +265,16 @@ class Stream:
             except (OSError, subprocess.TimeoutExpired):
                 pass  # the stream still works, just at whatever rate the phone picks
         self._spawn()
+        if self.opts["mode"] == "keys":
+            # only the control socket; it also carries the 64-byte device name (the server's "first socket")
+            self.ctl = self._accept()
+            self.ctl.settimeout(None)
+            self.ctl.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            name = bytes(recv_exact(self.ctl, 64)).split(b"\0")[0].decode(errors="replace")
+            self.alive = True
+            self.send(json.dumps({"k": "hello", "name": name}))
+            threading.Thread(target=self._read_control, daemon=True).start()
+            return
         # the server connects video first, then audio (only if asked for), then control
         self.video = self._accept()
         self.audio = self._accept() if self.opts["audio"] else None
@@ -473,11 +495,14 @@ class Stream:
     def handle(self, m):
         """One input message from the viewer (already JSON-decoded)."""
         w, h = self.size
-        if not (w and h):
-            return
         try:
             t = m["t"]
-            if t == "p":
+            if t in ("p", "s", "rs") and not (w and h):
+                return  # needs the picture size, which comes with the first video packet
+            if t == "kb":  # full keyboard state -> a real HID keyboard on the phone (works in DeX, games, any layout)
+                self._hid(HID_KB, KB_DESC, b"Monolith Keyboard")
+                self.ctl_send(uhid_input(HID_KB, kb_report(int(m.get("m", 0)), [int(k) for k in m.get("k", [])][:6])))
+            elif t == "p":
                 self.ctl_send(touch(int(m["a"]), int(m["i"]), int(m["x"]), int(m["y"]), w, h,
                                     float(m.get("p", 1)), int(m.get("ab", 0)), int(m.get("b", 0))))
             elif t == "k":

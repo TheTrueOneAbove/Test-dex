@@ -544,7 +544,7 @@ class KeyboardOnly(unittest.TestCase):
         o = parse_opts({"serial": "R5", "mode": "keys"})
         self.assertFalse(o["audio"])
         a = stream.server_args(o, 1)
-        for want in ("video=false", "audio=false", "control=true"):
+        for want in ("video=false", "audio=false", "control=true", "power_on=false"):  # never press POWER under DeX
             self.assertIn(want, a)
         self.assertFalse(any(x.startswith(("new_display", "max_size", "video_codec")) for x in a))
 

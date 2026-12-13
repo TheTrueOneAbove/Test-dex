@@ -151,7 +151,7 @@ HID.Digit0 = 39;
 for (let i = 1; i <= 12; i++) HID["F" + i] = 57 + i;
 const MOD = { ControlLeft: 1, ShiftLeft: 2, AltLeft: 4, MetaLeft: 8, ControlRight: 16, ShiftRight: 32, AltRight: 64, MetaRight: 128 };
 
-let ws = null, wantPhone = null, mods = 0, held = [], gb = 0, mdx = 0, mdy = 0, flushT = 0, lastSend = 0;
+let ws = null, wantPhone = null, retryMs = 2000, mods = 0, held = [], gb = 0, mdx = 0, mdy = 0, flushT = 0, lastSend = 0;
 const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 const kbStatus = (t, on = false) => { $("kb").textContent = t; $("kb").className = on ? "on" : ""; };
 const report = () => send({ t: "kb", m: mods, k: held.slice(-6) });   // full state every time: nothing can stick
@@ -174,8 +174,9 @@ function releaseAll() {   // window lost focus: let go of everything, or the pho
 }
 addEventListener("blur", releaseAll);
 
-// Mouse: raw motion while the pointer is locked. Sent at most every 4 ms (not once per screen frame, which would add
-// up to 16 ms), using pointerrawupdate (the mouse's own rate, before the browser's frame) where the browser has it.
+// Mouse: raw motion while the pointer is locked, sent at most every 8 ms (125 Hz, a normal mouse's rate; not once per
+// screen frame, which would add up to 16 ms), using pointerrawupdate where the browser has it. Faster than 125 Hz only
+// floods Wi-Fi adb with tiny packets, which queue up and make the cursor lag instead of feel faster.
 const locked = () => !!document.pointerLockElement;
 function flush() {
   flushT = 0;
@@ -184,7 +185,7 @@ function flush() {
 function moved(e) {
   if (!locked()) return;
   mdx += e.movementX; mdy += e.movementY;
-  const wait = 4 - (performance.now() - lastSend);
+  const wait = 8 - (performance.now() - lastSend);
   if (wait <= 0) flush(); else if (!flushT) flushT = setTimeout(flush, wait);
 }
 addEventListener("onpointerrawupdate" in window ? "pointerrawupdate" : "mousemove", moved);
@@ -214,10 +215,11 @@ function connect(serial) {
   kbStatus("Connecting…");
   const s = ws = new WebSocket(`ws://${location.host}/ws?serial=${encodeURIComponent(serial)}&mode=keys`);
   s.onmessage = (ev) => { if (typeof ev.data !== "string") return; const m = JSON.parse(ev.data);
-    if (m.k === "hello") kbStatus("Click the picture to use the mouse", true);
+    if (m.k === "hello") { retryMs = 2000; kbStatus("Click the picture to use the mouse", true); }
     else if (m.k === "error") kbStatus(m.text.split("\n")[0]); };
-  s.onclose = () => { if (ws !== s) return; ws = null; document.exitPointerLock?.(); kbStatus("Phone disconnected · retrying");
-    setTimeout(() => wantPhone === serial && !ws && connect(serial), 3000); };
+  // each reconnect plugs a new keyboard into the phone, so back off (2, 4, 8... up to 30 s) instead of hammering it
+  s.onclose = () => { if (ws !== s) return; ws = null; document.exitPointerLock?.(); kbStatus(`Phone disconnected · retrying in ${retryMs / 1000} s`);
+    setTimeout(() => wantPhone === serial && !ws && connect(serial), retryMs); retryMs = Math.min(retryMs * 2, 30000); };
 }
 $("phone").onchange = (e) => connect(e.target.value);
 

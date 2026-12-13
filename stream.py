@@ -167,7 +167,11 @@ def pad_report(axes, lt, rt, mask):
 def server_args(opts, scid):
     """Validated launch options -> `key=value` args for the phone-side server."""
     if opts["mode"] == "keys":  # keyboard + mouse only (the picture comes from a capture card): no video, no audio
-        return [f"scid={scid:x}", "log_level=info", "video=false", "audio=false", "control=true", "clipboard_autosync=false"]
+        # power_on=false: by default the server presses POWER when the phone's own screen is off, which it usually is
+        # while DeX runs on HDMI. On a Samsung that can put the phone to sleep: the HDMI picture goes black and the
+        # Wi-Fi connection drops; the viewer reconnects, POWER is pressed again, and it repeats every few seconds.
+        return [f"scid={scid:x}", "log_level=info", "video=false", "audio=false", "control=true", "clipboard_autosync=false",
+                "power_on=false"]
     a = [f"scid={scid:x}", "log_level=info", f"audio={'true' if opts['audio'] else 'false'}", "control=true", "video_codec=h264",
          "clipboard_autosync=false", "stay_awake=true", f"max_fps={opts['fps']}", f"video_bit_rate={opts['bitrate']}"]
     if opts.get("tuned", True):

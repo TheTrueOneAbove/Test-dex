@@ -212,10 +212,11 @@
             backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); opacity: 0; pointer-events: none; }
   .reveal.on { pointer-events: auto; }
   .reveal .phone { --w: 168px; --h: 356px; --t: 16px; --r: 30px; }
-  .reveal.on .stage { transform: scale(1.12); }
+  .reveal .stage { cursor: grab; touch-action: none; } .reveal .stage:active { cursor: grabbing; }
   .reveal h2 { margin: 0; text-transform: none; letter-spacing: -.02em; font-size: 1.9rem; font-weight: 650; color: var(--ink); text-align: center; }
   .reveal p { margin: -.9rem 0 0; color: var(--muted); text-align: center; }
-  .reveal .meta { opacity: 0; transform: translateY(14px); }
+  .reveal .meta { opacity: 0; }
+  .reveal .hint { margin: .4rem 0 0; font-size: .8125rem; color: var(--muted); letter-spacing: .01em; }
 
   /* device hero */
   .hero { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2rem; }
@@ -433,7 +434,7 @@
       </div>
     </section>
   </main>
-<div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta" style="display:grid;gap:.6rem;justify-items:center"><h2 id="rname"></h2><p id="rsub"></p></div></div>
+<div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta" style="display:grid;gap:.6rem;justify-items:center"><h2 id="rname"></h2><p id="rsub"></p><p class="hint">Click anywhere to continue · drag to spin</p></div></div>
 </div>
 
 <script>
@@ -720,25 +721,52 @@ function buildPhone(info) {
   p.append(front, rear);
   return p;
 }
-// idle sway + drag to rotate, one rAF loop per phone
-function spin(host, phone, { drag = true, from = -18 } = {}) {
-  let ry = from, rx = 0, vy = 0, dragging = false, last = 0, t0 = performance.now(), idle = true, raf;
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// A spring in Apple's terms: damping ratio (1 = no overshoot) and response (seconds to get there), mass 1.
+// It always moves from where it is now, carrying its velocity, so retargeting mid-flight never jumps.
+function spring(value, damping = 1, response = .4) {
+  return { value, target: value, v: 0, damping, response,
+    step(dt) {
+      const k = (2 * Math.PI / this.response) ** 2, c = 4 * Math.PI * this.damping / this.response;
+      for (let n = Math.ceil(dt / .008), h = dt / n; n--;) { this.v += (-k * (this.value - this.target) - c * this.v) * h; this.value += this.v * h; }
+      return this.value;
+    },
+    get settled() { return Math.abs(this.v) < .001 && Math.abs(this.value - this.target) < .001; } };
+}
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Idle sway + drag to rotate (1:1 with the pointer), one rAF loop per phone. Released, it keeps the finger's velocity,
+// decelerates like a scroll (rate .998), then a rotation spring (damping .8) carries that same velocity into the sway.
+function spin(host, phone, { drag = true, from = -18, response = .6 } = {}) {
+  let ry = from, vy = 0, rx = 0, dragging = false, idle = true, idleT, raf, prev = performance.now(), hist = [];
+  const t0 = prev, still = reducedMotion(), ctl = new AbortController(), k = .45;   // degrees per pixel dragged
   const tick = (now) => {
     if (!host.isConnected) return;
-    if (!dragging) { const t = (now - t0) / 1000; ry += vy; vy *= .94; rx += ((idle && !still ? Math.sin(t * .8) * 4 : 0) - rx) * .08;
-      if (idle && !still && Math.abs(vy) < .05) ry += (Math.sin(t * .6) * 24 - 18 - ry) * .02; }
+    const dt = Math.min((now - prev) / 1000, 1 / 20), t = (now - t0) / 1000; prev = now;
+    if (!dragging) {
+      const sway = still ? -18 : Math.sin(t * .6) * 24 - 18, near = sway + 360 * Math.round((ry - sway) / 360);   // nearest turn: never unwind
+      if (idle && Math.abs(vy) < 90) {                                   // spring: same velocity, no seam
+        const kk = (2 * Math.PI / response) ** 2, c = 4 * Math.PI * .8 / response;
+        vy += (-kk * (ry - near) - c * vy) * dt;
+      } else vy *= Math.pow(.998, dt * 1000);                            // momentum after a flick
+      ry += vy * dt;
+      rx += ((idle && !still ? Math.sin(t * .8) * 4 : 0) - rx) * (1 - Math.exp(-dt * 5));
+    }
     phone.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
     phone.style.setProperty("--sheen", (((ry % 360) + 360) % 360 / 360).toFixed(3));   // reflections slide as it turns
     raf = requestAnimationFrame(tick);
   };
   if (drag) {
-    host.addEventListener("pointerdown", (e) => { dragging = true; idle = false; last = e.clientX; host.setPointerCapture(e.pointerId); });
-    host.addEventListener("pointermove", (e) => { if (dragging) { vy = (e.clientX - last) * .45; ry += vy; last = e.clientX; } });
-    host.addEventListener("pointerup", () => { dragging = false; setTimeout(() => idle = true, 4000); });
+    const o = { signal: ctl.signal };
+    host.addEventListener("pointerdown", (e) => { dragging = true; idle = false; clearTimeout(idleT); vy = 0; hist = [[e.clientX, e.timeStamp]]; host.setPointerCapture(e.pointerId); }, o);
+    host.addEventListener("pointermove", (e) => { if (!dragging) return;
+      ry += (e.clientX - hist.at(-1)[0]) * k; hist.push([e.clientX, e.timeStamp]); hist = hist.filter(([, ts]) => e.timeStamp - ts < 100); }, o);
+    const up = () => { if (!dragging) return; dragging = false;
+      const [x0, t0_] = hist[0], [x1, t1] = hist.at(-1); vy = t1 > t0_ ? (x1 - x0) * k / ((t1 - t0_) / 1000) : 0;   // velocity handoff
+      idleT = setTimeout(() => idle = true, 1500); };
+    host.addEventListener("pointerup", up, o); host.addEventListener("pointercancel", up, o);
   }
   raf = requestAnimationFrame(tick);
-  return () => cancelAnimationFrame(raf);
+  return () => { cancelAnimationFrame(raf); clearTimeout(idleT); ctl.abort(); };
 }
 
 /* device hero + the cinematic reveal when a phone connects */
@@ -748,23 +776,47 @@ function showHero(info) {
   const host = $("hero"), phone = buildPhone(info); host.hidden = false;
   host.replaceChildren(phone, el("div", { className: "phone-shadow" })); stopHero = spin(host, phone);
 }
-let revealTimer, revealStop;
+// The reveal stays until the user clicks (or presses Esc). Everything is driven by springs from one rAF loop, so a
+// phone plugged in while the reveal is closing simply turns it around from wherever it is. It leaves the way it came:
+// shrinking back down, with the backdrop blur thinning out as it goes.
+let revealStop, rv = null;
 function reveal(info, sub) {
-  const box = $("reveal"), stage = $("rstage"); clearTimeout(revealTimer); revealStop?.();
+  const box = $("reveal"), stage = $("rstage"), meta = box.querySelector(".meta"), reduce = reducedMotion();
+  revealStop?.();
   const phone = buildPhone(info); stage.replaceChildren(phone, el("div", { className: "phone-shadow" }));
   $("rname").textContent = info.name; $("rsub").textContent = sub || "Connected";
-  box.hidden = false; box.classList.add("on"); revealStop = spin(stage, phone, { drag: false, from: -200 });
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches, o = { duration: reduce ? 1 : 1500, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" };
-  box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 1 : 450, fill: "both" });
-  phone.parentElement.animate([{ opacity: 0, transform: "translateY(90px) scale(.45)" }, { opacity: 1, transform: "translateY(-12px) scale(1.06)", offset: .6 },
-    { opacity: 1, transform: "none" }], o);
-  box.querySelector(".meta").animate([{ opacity: 0, transform: "translateY(14px)", letterSpacing: ".12em" }, { opacity: 1, transform: "none", letterSpacing: "-.02em" }],
-    { duration: reduce ? 1 : 900, delay: reduce ? 0 : 700, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" });
-  const close = () => { clearTimeout(revealTimer); box.classList.remove("on");
-    box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduce ? 1 : 500, fill: "both" }).finished.then(() => { if (!box.classList.contains("on")) { box.hidden = true; revealStop?.(); } }); };
-  box.onclick = close; revealTimer = setTimeout(close, reduce ? 1500 : 3600);
+  revealStop = spin(stage, phone, { from: reduce ? -18 : -190, response: .9 });   // turns round into view
+  if (!rv) rv = { p: spring(0, 1, .55), m: spring(0, 1, .5), press: spring(1, 1, .15), raf: 0, prev: 0 };
+  rv.open = true; rv.at = performance.now(); rv.p.response = .55; rv.p.target = 1;
+  box.hidden = false; box.classList.add("on");
+  if (!rv.raf) { rv.prev = performance.now(); rv.raf = requestAnimationFrame(revealFrame); }
+  function revealFrame(now) {
+    const dt = Math.min((now - rv.prev) / 1000, 1 / 20); rv.prev = now;
+    rv.m.target = rv.open && now - rv.at > 350 ? 1 : 0;              // name and hint follow the phone in
+    const p = rv.p.step(dt), m = rv.m.step(dt), press = rv.press.step(dt), c = Math.max(0, Math.min(1, p));
+    box.style.opacity = Math.min(1, c * 1.6);
+    if (!reduce) {
+      box.style.backdropFilter = box.style.webkitBackdropFilter = `blur(${18 * c}px) saturate(${1 + .4 * c})`;
+      stage.style.transform = `translateY(${(1 - p) * 90}px) scale(${(.45 + .55 * p) * 1.12 * press})`;
+      meta.style.transform = `translateY(${(1 - m) * 14}px)`; meta.style.letterSpacing = `${(1 - m) * .12}em`;
+    }
+    meta.style.opacity = Math.max(0, Math.min(1, m));
+    if (!rv.open && rv.p.settled && p < .01) {                        // fully gone
+      box.hidden = true; box.classList.remove("on"); revealStop?.(); revealStop = null; rv.raf = 0; return;
+    }
+    rv.raf = requestAnimationFrame(revealFrame);
+  }
 }
-addEventListener("keydown", (e) => { if (e.key === "Escape" && $("reveal").classList.contains("on")) $("reveal").click(); });
+function closeReveal() {
+  if (!rv?.open) return;
+  rv.open = false; rv.p.response = .4; rv.p.target = 0; rv.press.target = 1; $("reveal").classList.remove("on");
+}
+// feedback on press, commit on release; a drag that spun the phone is not a click
+let downAt = null;
+$("reveal").addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; if (rv?.open) rv.press.target = .97; });
+addEventListener("pointerup", () => { if (rv) rv.press.target = 1; });
+$("reveal").addEventListener("click", (e) => { if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 10) closeReveal(); downAt = null; });
+addEventListener("keydown", (e) => { if (e.key === "Escape") closeReveal(); });
 
 /* ---------- frame generation (Lossless Scaling) ---------- */
 let ls = null, lsPreset = "balanced";

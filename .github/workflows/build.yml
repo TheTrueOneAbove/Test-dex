@@ -73,6 +73,21 @@ jobs:
           & $iscc /Qp installer.iss
           if (-not (Test-Path Monolith-Setup.exe)) { exit 1 }
 
+      - name: Install / uninstall test
+        shell: pwsh
+        run: |
+          Start-Process ./Monolith-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/TASKS=desktopicon" -Wait
+          $dir = Join-Path $env:LOCALAPPDATA "Programs/Monolith"
+          $ok = (Test-Path "$dir/Monolith.exe") -and (Test-Path "$dir/unins000.exe") -and
+                (Test-Path (Join-Path ([Environment]::GetFolderPath("Programs")) "Monolith.lnk")) -and
+                (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Monolith.lnk"))
+          Write-Host "installed: $ok"
+          Start-Process "$dir/unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+          Start-Sleep 3
+          $gone = -not (Test-Path "$dir/Monolith.exe") -and -not (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Monolith.lnk"))
+          Write-Host "uninstalled: $gone"
+          if (-not ($ok -and $gone)) { exit 1 }
+
       - uses: actions/upload-artifact@v4
         with:
           name: Monolith-win64

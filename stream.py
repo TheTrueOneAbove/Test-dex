@@ -21,6 +21,10 @@ from collections import deque
 
 log = logging.getLogger("monolith.stream")  # lifecycle and problems only: never per frame or per input event
 SERVER_VERSION = "5.0.1"  # must equal the bundled scrcpy-server exactly or the server refuses to start
+# Monolith Server: scrcpy-server 5.0.1 built from source with Monolith's patches (server/monolith-server.patch).
+# Same wire protocol; tried first, and scrcpy's own server is the fallback.
+MONOLITH_VERSION = "5.0.1-monolith1"
+MONOLITH_FAILED = set()  # serials whose phone would not run Monolith Server this session: go straight to the fallback
 REMOTE_JAR = "/data/local/tmp/monolith-server.jar"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -216,8 +220,11 @@ def adb_run(adb, *args, timeout=15):
 class Stream:
     """One phone, one viewer. `send(bytes|str)` delivers to the viewer; `close()` ends the viewer connection."""
 
-    def __init__(self, adb, jar, serial, opts, send, close):
-        self.adb, self.jar, self.serial, self.opts, self.send, self.close = adb, jar, serial, opts, send, close
+    def __init__(self, adb, servers, serial, opts, send, close):
+        """servers: [(jar path, version)] in the order to try them (a bare path = scrcpy-server)."""
+        self.adb, self.serial, self.opts, self.send, self.close = adb, serial, opts, send, close
+        self.servers = [(servers, SERVER_VERSION)] if isinstance(servers, str) else list(servers)
+        self.jar, self.version = self.servers[0]
         self.scid = random.getrandbits(31)
         self.alive = False
         self.size = (0, 0)
@@ -238,19 +245,32 @@ class Stream:
 
     # -- startup ------------------------------------------------------------------------------------------------
     def start(self):
+        servers = [sv for sv in self.servers if not (sv[1] == MONOLITH_VERSION and self.serial in MONOLITH_FAILED)]
+        tuned = self.opts.get("tuned", True)
+        # each server with the low-latency encoder options, then without (an encoder may refuse them)
+        tries = [(sv, t) for sv in servers or self.servers for t in ((True, False) if tuned else (False,))]
         try:
-            try:
-                self._start()
-            except ServerDied as e:
-                if not self.opts.get("tuned", True):
-                    raise
-                log.warning("%s: phone-side server quit at startup, retrying without the low-latency encoder options: %s",
-                            self.serial, str(e).splitlines()[-1] if str(e) else "")
-                # the encoder may have refused the low-latency options: start once more with the phone's defaults
-                self.stop()
-                self.scid, self.q, self.config, self.size = random.getrandbits(31), deque(), b"", (0, 0)
-                self.opts = {**self.opts, "tuned": False}
-                self._start()
+            for i, ((self.jar, self.version), t) in enumerate(tries):
+                self.opts = {**self.opts, "tuned": t}
+                try:
+                    if i:
+                        self.stop()
+                        self.scid, self.q, self.config, self.size = random.getrandbits(31), deque(), b"", (0, 0)
+                    self._start()
+                    log.info("%s: streaming with %s", self.serial,
+                             "Monolith Server" if self.version == MONOLITH_VERSION else "scrcpy's server")
+                    return
+                except ServerDied as e:
+                    if i == len(tries) - 1:
+                        raise
+                    nxt = tries[i + 1]
+                    if self.version == MONOLITH_VERSION and nxt[0][1] != MONOLITH_VERSION:
+                        MONOLITH_FAILED.add(self.serial)
+                        what = "falling back to scrcpy's server"
+                    else:
+                        what = "retrying without the low-latency encoder options"
+                    log.warning("%s: phone-side server quit at startup, %s: %s", self.serial, what,
+                                str(e).splitlines()[-1] if str(e) else "")
         except BaseException as e:
             log.error("%s: could not start (%s): %s", self.serial, self.opts["mode"], e)
             self.stop()
@@ -338,7 +358,7 @@ class Stream:
             self.video.settimeout(None)
 
     def _spawn(self):
-        cmd = (f"CLASSPATH={REMOTE_JAR} app_process / com.genymobile.scrcpy.Server {SERVER_VERSION} "
+        cmd = (f"CLASSPATH={REMOTE_JAR} app_process / com.genymobile.scrcpy.Server {self.version} "
                + " ".join(server_args(self.opts, self.scid)))
         log.info("%s: starting phone-side server: %s", self.serial, " ".join(server_args(self.opts, self.scid)[1:]))
         self.proc = subprocess.Popen([self.adb, "-s", self.serial, "shell", cmd], stdout=subprocess.PIPE,
@@ -360,7 +380,7 @@ class Stream:
     def _why(self):
         log = "\n".join(self.log)
         if "does not match" in log:
-            return f"Version mismatch: this Monolith needs scrcpy-server {SERVER_VERSION}.\n{log}"
+            return f"Version mismatch: this Monolith needs phone-side server {self.version}.\n{log}"
         return "The phone-side server stopped:\n" + log
 
     # -- video: phone -> viewer --------------------------------------------------------------------------------

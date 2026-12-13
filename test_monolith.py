@@ -530,6 +530,76 @@ class StreamProtocol(unittest.TestCase):
         self.wait(lambda: any(isinstance(m, str) and '"stats"' in m for m in self.out), "stats message")
 
 
+class KeyboardOnly(unittest.TestCase):
+    """Capture-card mode: no video or audio from the phone, just a control socket for keyboard + mouse."""
+
+    def test_keyboard_report_and_descriptor(self):
+        self.assertEqual(stream.kb_report(0x02, [4, 5]), bytes([2, 0, 4, 5, 0, 0, 0, 0]))       # Shift + A + B
+        self.assertEqual(stream.kb_report(0, list(range(4, 14))), bytes([0, 0, 4, 5, 6, 7, 8, 9]))  # at most six keys
+        self.assertEqual(stream.kb_report(0, [0, 999, 40]), bytes([0, 0, 40, 0, 0, 0, 0, 0]))   # junk dropped
+        self.assertEqual(len(stream.KB_DESC), 63)  # the HID 1.11 boot keyboard
+        self.assertEqual(stream.KB_DESC[:4], bytes.fromhex("05010906"))
+
+    def test_server_args_ask_for_control_only(self):
+        o = parse_opts({"serial": "R5", "mode": "keys"})
+        self.assertFalse(o["audio"])
+        a = stream.server_args(o, 1)
+        for want in ("video=false", "audio=false", "control=true"):
+            self.assertIn(want, a)
+        self.assertFalse(any(x.startswith(("new_display", "max_size", "video_codec")) for x in a))
+
+    def test_keys_stream_sends_hid_keyboard_and_mouse(self):
+        real = stream.adb_run
+        stream.adb_run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        out, control = [], bytearray()
+        st = stream.Stream("adb", "j", "R5", parse_opts({"serial": "R5", "mode": "keys"}), out.append, lambda: None)
+
+        def spawn():  # the server with video=false audio=false: one socket, device name first
+            st.proc = type("P", (), {"poll": lambda s: None, "terminate": lambda s: None})()
+            st.log = []
+            c = socket.create_connection(("127.0.0.1", st.listener.getsockname()[1]))
+            c.sendall(b"Galaxy S25".ljust(64, b"\0"))
+            def drain():
+                try:
+                    while d := c.recv(4096):
+                        control.extend(d)
+                except OSError:
+                    pass
+            threading.Thread(target=drain, daemon=True).start()
+            st._c = c
+        st._spawn = spawn
+        try:
+            st.start()
+            self.assertEqual(json.loads(out[0]), {"k": "hello", "name": "Galaxy S25"})
+            st.handle({"t": "kb", "m": 1, "k": [6]})                         # Ctrl+C, no picture size needed
+            st.handle({"t": "m", "x": 3, "y": -1, "b": 0})
+            st.handle({"t": "p", "a": 0, "i": -1, "x": 1, "y": 1})          # touch needs a picture: ignored
+            want = (stream.uhid_create(stream.HID_KB, stream.KB_DESC, b"Monolith Keyboard")
+                    + stream.uhid_input(stream.HID_KB, bytes([1, 0, 6, 0, 0, 0, 0, 0])))
+            end = time.time() + 3
+            while time.time() < end and stream.uhid_input(stream.HID_MOUSE, stream.mouse_reports(0, 3, -1)[0]) not in control:
+                time.sleep(0.01)
+            self.assertTrue(bytes(control).startswith(want))
+            self.assertIn(stream.uhid_input(stream.HID_MOUSE, stream.mouse_reports(0, 3, -1)[0]), bytes(control))
+        finally:
+            st.stop()
+            st._c.close()
+            stream.adb_run = real
+
+    def test_wifi_pairing_input_is_checked_before_adb_runs(self):
+        real = monolith.find_tool
+        monolith.find_tool = lambda name: "adb"
+        try:
+            for bad in ({"action": "pair", "addr": "192.168.1.2:3712", "code": "12345"},          # 5 digits
+                        {"action": "pair", "addr": "1.2.3.4;rm -rf /:1", "code": "123456"},        # not an address
+                        {"action": "connect", "addr": "192.168.1.2"},                              # no port
+                        {"action": "shell", "addr": "192.168.1.2:5555"}):
+                with self.assertRaises(ValueError):
+                    monolith.adb_wifi(bad)
+        finally:
+            monolith.find_tool = real
+
+
 class Parsers(unittest.TestCase):
     def test_devices(self):
         d = parse_devices("R5CT  device usb:1-1 product:x model:Galaxy_S24_Ultra\nABC unauthorized usb:2\n")

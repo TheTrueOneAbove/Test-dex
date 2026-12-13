@@ -83,7 +83,17 @@ and publishes it as the latest release.
 
 Panel → *Capture*. Phone USB-C → HDMI adapter → a USB capture card in the PC: the picture is displayed
 untouched at the card's own frame rate, with nothing encoded on the phone. It needs a phone that outputs video over USB-C
-and a capture card. This window is view-only; use the phone's own mouse/keyboard, or Wi-Fi adb for the other features.
+and a capture card.
+
+- **Resolution:** pick it in the viewer's top bar (4K 30 to 720p 120, whatever the card supports). Set DeX's external
+  screen to the same resolution on the phone for the sharpest picture.
+- **Low delay:** each frame is drawn the moment the card delivers it (no video-player queue, only the newest frame kept),
+  and mouse motion is sent every 4 ms instead of once per screen refresh.
+- **Keyboard & mouse:** the viewer sends this PC's keyboard and mouse to the phone as a real HID keyboard and mouse, so
+  DeX shows its own cursor and the phone's keyboard layout applies. Click the picture to hand over the mouse, Esc to get it
+  back; in full screen, Win and Alt+Tab go to DeX too (hold Esc to leave). It needs adb: a USB cable to the PC, or, with
+  only the hub on the phone, wireless debugging: pair once in the Capture tab (Developer options → Wireless debugging →
+  Pair device with pairing code), then connect.
 
 ## Frame generation (your own Lossless Scaling)
 

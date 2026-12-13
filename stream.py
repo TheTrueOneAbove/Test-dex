@@ -10,6 +10,7 @@ phone's capture clock (phone or USB stalled), or the PC side backs up, we drop t
 for a fresh keyframe (RESET_VIDEO) and resume live. Delay cannot accumulate; it gets cut.
 """
 import json
+import logging
 import random
 import socket
 import struct
@@ -18,6 +19,7 @@ import threading
 import time
 from collections import deque
 
+log = logging.getLogger("monolith.stream")  # lifecycle and problems only: never per frame or per input event
 SERVER_VERSION = "5.0.1"  # must equal the bundled scrcpy-server exactly or the server refuses to start
 REMOTE_JAR = "/data/local/tmp/monolith-server.jar"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -239,15 +241,18 @@ class Stream:
         try:
             try:
                 self._start()
-            except ServerDied:
+            except ServerDied as e:
                 if not self.opts.get("tuned", True):
                     raise
+                log.warning("%s: phone-side server quit at startup, retrying without the low-latency encoder options: %s",
+                            self.serial, str(e).splitlines()[-1] if str(e) else "")
                 # the encoder may have refused the low-latency options: start once more with the phone's defaults
                 self.stop()
                 self.scid, self.q, self.config, self.size = random.getrandbits(31), deque(), b"", (0, 0)
                 self.opts = {**self.opts, "tuned": False}
                 self._start()
-        except BaseException:
+        except BaseException as e:
+            log.error("%s: could not start (%s): %s", self.serial, self.opts["mode"], e)
             self.stop()
             raise
 
@@ -276,6 +281,7 @@ class Stream:
             self.ctl.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             name = bytes(recv_exact(self.ctl, 64)).split(b"\0")[0].decode(errors="replace")
             self.alive = True
+            log.info("%s: keyboard & mouse connected (%s)", self.serial, name)
             self.send(json.dumps({"k": "hello", "name": name}))
             threading.Thread(target=self._read_control, daemon=True).start()
             return
@@ -293,6 +299,7 @@ class Stream:
             raise RuntimeError("The phone did not start an H.264 stream.")
         self._await_encoder()
         self.alive = True
+        log.info("%s: streaming %s (%s, %s fps)", self.serial, name, self.opts["mode"], self.opts["fps"])
         self.send(json.dumps({"k": "hello", "name": name}))
         for target in (self._read_video, self._pump, self._read_control, self._read_audio):
             threading.Thread(target=target, daemon=True).start()
@@ -333,6 +340,7 @@ class Stream:
     def _spawn(self):
         cmd = (f"CLASSPATH={REMOTE_JAR} app_process / com.genymobile.scrcpy.Server {SERVER_VERSION} "
                + " ".join(server_args(self.opts, self.scid)))
+        log.info("%s: starting phone-side server: %s", self.serial, " ".join(server_args(self.opts, self.scid)[1:]))
         self.proc = subprocess.Popen([self.adb, "-s", self.serial, "shell", cmd], stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, errors="replace", creationflags=NO_WINDOW)
         self.log = deque(maxlen=8)
@@ -416,6 +424,7 @@ class Stream:
 
     def catch_up(self):
         """Drop stale frames and resume at a fresh keyframe."""
+        log.info("%s: resync (behind by %d ms, %d frames waiting)", self.serial, self.lag_ms, len(self.q))
         with self.cond:
             self._flush()
             self.dropping = True
@@ -551,11 +560,14 @@ class Stream:
     def _ended(self, why):
         if why and not self.error and self.alive:
             self.error = why
+            log.warning("%s: %s", self.serial, why)
         if self.alive or why:
             self.stop()
 
     def stop(self):
         was_alive, self.alive = self.alive, False
+        if was_alive:
+            log.info("%s: stream stopped (%d frames dropped in total)", self.serial, self.dropped)
         if was_alive:
             for hid_id in sorted(self.hids):
                 self.ctl_send(uhid_destroy(hid_id))

@@ -74,6 +74,11 @@
 </div>
 
 <script>
+// errors in this page go to Monolith's log (the app has no console to show them)
+addEventListener("error", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.message} (${e.filename?.split("/").pop()}:${e.lineno})` })], { type: "application/json" })));
+addEventListener("unhandledrejection", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.reason?.message || e.reason}` })], { type: "application/json" })));
+</script>
+<script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -378,7 +383,9 @@ addEventListener("keyup", (e) => onKey(e, 1));
 
 /* ---------- toolbar ---------- */
 document.querySelectorAll("[data-nav]").forEach((b) => b.onclick = () => send({ t: "nav", k: b.dataset.nav }));
-$("b-full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+// in Monolith's own window, full screen means the whole screen (page fullscreen would only fill the window)
+$("b-full").onclick = () => window.pywebview?.api ? window.pywebview.api.toggle_fullscreen()
+  : document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 let hideTimer;
 addEventListener("pointermove", (e) => {
   $("bar").classList.toggle("hide", !(innerHeight - e.clientY < 110));   // shows when the pointer nears the bottom edge

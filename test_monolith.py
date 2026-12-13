@@ -600,6 +600,48 @@ class KeyboardOnly(unittest.TestCase):
             monolith.find_tool = real
 
 
+class Logs(unittest.TestCase):
+    def test_lines_reach_memory_and_file_without_blocking_the_caller(self):
+        import applog, logging, tempfile
+        d = Path(tempfile.mkdtemp())
+        applog.setup(d)
+        try:
+            t = time.perf_counter()
+            for i in range(200):
+                logging.getLogger("monolith.test").info("line %d", i)
+            self.assertLess(time.perf_counter() - t, 0.5)  # only queued here; written on the listener's thread
+            end = time.time() + 3
+            while time.time() < end and not any("line 199" in l for _, l in applog.since(0)):
+                time.sleep(0.01)
+            lines = applog.since(0)
+            self.assertTrue(any("line 199" in l for _, l in lines))
+            last = lines[-1][0]
+            logging.getLogger("monolith.test").warning("newer")
+            time.sleep(0.2)
+            self.assertEqual([l.split()[-1] for _, l in applog.since(last)], ["newer"])  # incremental fetch
+        finally:
+            applog.stop()
+            logging.getLogger("monolith").handlers.clear()
+        self.assertIn("line 0", (d / "monolith.log").read_text(encoding="utf-8"))
+
+    def test_page_errors_are_capped_per_minute(self):
+        import applog, logging
+        seen = []
+        h = logging.Handler(); h.emit = seen.append
+        lg = logging.getLogger("monolith.page"); lg.addHandler(h)
+        applog._page_times.clear()
+        try:
+            for i in range(50):
+                applog.from_page(f"boom {i}", 1000 + i * 0.1)   # 50 errors in 5 s: only 30 get through
+            self.assertEqual(len(seen), 30)
+            applog.from_page("later", 1100)                      # a minute on, it logs again
+            self.assertEqual(len(seen), 31)
+            applog.from_page("x" * 2000, 1200)
+            self.assertEqual(len(seen[-1].getMessage()), 500)    # long text trimmed
+        finally:
+            lg.removeHandler(h)
+
+
 class Parsers(unittest.TestCase):
     def test_devices(self):
         d = parse_devices("R5CT  device usb:1-1 product:x model:Galaxy_S24_Ultra\nABC unauthorized usb:2\n")

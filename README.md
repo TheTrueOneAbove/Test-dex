@@ -42,13 +42,24 @@ resolution, frame rate or bitrate for heavy games. Monolith keeps the delay from
 
 ## Install
 
-1. Download **Monolith-win64.zip** from the
-   [latest release](https://github.com/TheTrueOneAbove/Test-dex/releases/latest) and unzip it.
+1. Download **Monolith-Setup.exe** from the
+   [latest release](https://github.com/TheTrueOneAbove/Test-dex/releases/latest) and run it. It installs for your
+   Windows user only (no admin rights), adds Monolith to the Start menu and, if you tick it, the desktop, and can be
+   removed from Settings › Apps. To update, run the newer installer. (Prefer no install? **Monolith-win64.zip** runs
+   from any folder.)
 2. On the phone, turn on **Developer options**, then **USB debugging**, and plug the phone in.
-3. Run **Monolith.exe**. You don't need Python. `adb` and the phone-side server are included.
+3. Open Monolith. You don't need Python. `adb` and the phone-side server are included.
 
-Windows needs Microsoft Edge or Chrome, which Windows already has. Monolith opens its windows with it. If SmartScreen
-warns about an unknown app, click **More info › Run anyway**; the exe is unsigned.
+Monolith runs in its own windows, drawn by WebView2, the web engine built into Windows 10 and 11; no browser opens.
+On a PC without WebView2 it falls back to an Edge or Chrome window. If SmartScreen warns about an unknown app, click
+**More info › Run anyway**; the installer and exe are unsigned.
+
+## Logs
+
+The **Logs** tab shows what Monolith did (phones connecting, streams starting and stopping, resyncs, errors, including
+errors inside its own windows) and can copy them or open the folder (`%APPDATA%\Monolith\logs`, three files of at
+most 1 MB each). Logging never slows a stream: a log line is only queued, a background thread writes it, and nothing is
+logged per frame or per input event.
 
 ### Run from source
 

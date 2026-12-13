@@ -38,6 +38,11 @@
 <div id="hint" hidden>Under 50 fps: set DeX's external screen to 1920×1080 on the phone. A 4K signal usually comes out of a capture card at 30 fps.</div>
 <button id="tap" hidden>Click to start</button>
 <script>
+// errors in this page go to Monolith's log (the app has no console to show them)
+addEventListener("error", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.message} (${e.filename?.split("/").pop()}:${e.lineno})` })], { type: "application/json" })));
+addEventListener("unhandledrejection", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.reason?.message || e.reason}` })], { type: "application/json" })));
+</script>
+<script>
 const $ = (id) => document.getElementById(id), v = $("v");
 let stream, hideTimer, openId = "", gen = 0;
 const cv = $("c"), ctx = cv.getContext("2d", { alpha: false, desynchronized: true });
@@ -133,7 +138,8 @@ $("res").onchange = async (e) => { localStorage.setItem("capRes", e.target.value
   c && open(c, mics).catch((x) => say("The card can't do that resolution", String(x.message || x))); };
 $("tap").onclick = () => v.play().then(() => $("tap").hidden = true);
 // in full screen, keyboard lock lets keys Windows normally keeps (Win, Alt+Tab, Esc) go to DeX; hold Esc to leave
-$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen()
+$("full").onclick = () => window.pywebview?.api ? window.pywebview.api.toggle_fullscreen()   // Monolith's own window
+  : document.fullscreenElement ? document.exitFullscreen()
   : document.documentElement.requestFullscreen().then(() => ws && navigator.keyboard?.lock?.()).catch(() => {});
 addEventListener("pointermove", () => { $("bar").classList.remove("hide"); clearTimeout(hideTimer); hideTimer = setTimeout(() => $("bar").classList.add("hide"), 2500); });
 

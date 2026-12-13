@@ -28,8 +28,10 @@ jobs:
 
       - name: Build Monolith.exe
         run: |
-          pip install pyinstaller==6.22.3
-          pyinstaller --noconfirm --onedir --windowed --name Monolith --icon icon.ico --add-data "monolith.html;." --add-data "view.html;." --add-data "capture.html;." --add-data "icons;icons" monolith.py
+          pip install pyinstaller==6.22.3 pywebview==6.2.1
+          # pywebview gives Monolith its own window (WebView2, built into Windows) instead of a browser window
+          pyinstaller --noconfirm --onedir --windowed --name Monolith --icon icon.ico --collect-all webview --add-data "monolith.html;." --add-data "view.html;." --add-data "capture.html;." --add-data "icons;icons" monolith.py
+          "1.0.${{ github.run_number }}" | Out-File -Encoding ascii -NoNewline dist/Monolith/version.txt
 
       - name: Bundle adb and the phone-side server (from official scrcpy)
         shell: bash
@@ -47,14 +49,36 @@ jobs:
           PY
           cp README.md dist/Monolith/
 
+      - name: Smoke test (the real exe opens its own window and loads the app)
+        shell: pwsh
+        run: |
+          $out = Join-Path $pwd "smoke.txt"
+          $p = Start-Process dist/Monolith/Monolith.exe -ArgumentList "--smoke", "`"$out`"" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host "timed out" }
+          Get-Process adb -ErrorAction SilentlyContinue | Stop-Process -Force   # the adb server it started holds files open
+          $log = Join-Path $env:APPDATA "Monolith/logs/monolith.log"
+          if (Test-Path $log) { Get-Content $log }
+          $r = if (Test-Path $out) { Get-Content $out -Raw } else { "no result" }
+          Write-Host "smoke: $r"
+          # page title | VideoDecoder | AudioDecoder | MediaStreamTrackProcessor | Appearance tab present
+          if ($r -notmatch '^Monolith\|function\|function\|\w+\|true$') { exit 1 }
+
       - name: Package
         shell: pwsh
-        run: Compress-Archive -Path dist/Monolith -DestinationPath Monolith-win64.zip
+        run: |
+          Compress-Archive -Path dist/Monolith -DestinationPath Monolith-win64.zip
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $env:MONOLITH_VERSION = "1.0.${{ github.run_number }}"
+          & $iscc /Qp installer.iss
+          if (-not (Test-Path Monolith-Setup.exe)) { exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:
           name: Monolith-win64
-          path: Monolith-win64.zip
+          path: |
+            Monolith-Setup.exe
+            Monolith-win64.zip
 
       - name: Publish release
         if: github.ref == 'refs/heads/main'
@@ -62,6 +86,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" Monolith-win64.zip \
+          gh release create "build-${{ github.run_number }}" Monolith-Setup.exe Monolith-win64.zip \
             --title "Monolith (build ${{ github.run_number }})" --target "$GITHUB_SHA" --latest \
-            --notes "Download **Monolith-win64.zip**, unzip it, and run **Monolith.exe**. Python and scrcpy are not needed; scrcpy is bundled."
+            --notes "Download **Monolith-Setup.exe** and run it to install Monolith (no admin rights needed). Or download **Monolith-win64.zip**, unzip it, and run **Monolith.exe** without installing."

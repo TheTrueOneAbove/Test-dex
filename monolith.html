@@ -237,6 +237,10 @@
   .icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: .75rem; }
   .icon-opt { display: grid; justify-items: center; gap: .4rem; padding: .7rem .4rem .55rem; border-radius: .75rem; background: var(--panel);
               border: 1px solid var(--line); cursor: pointer; font-size: .75rem; color: var(--muted); }
+  .logbox { margin: 0; height: min(60vh, 34rem); overflow: auto; padding: .8rem 1rem; border-radius: .8rem; background: #050505;
+            border: 1px solid var(--line, rgba(255,255,255,.08)); font: .75rem/1.55 ui-monospace, Consolas, monospace; color: #c7c7cc;
+            white-space: pre-wrap; word-break: break-word; user-select: text; }
+  .logbox .w { color: #ffd60a; } .logbox .e { color: #ff6961; }
   .icon-opt img { width: 3.4rem; height: 3.4rem; transition: transform .3s var(--spring); }
   .icon-opt:hover img { transform: scale(1.08) rotate(-3deg); }
   .icon-opt[aria-checked="true"] { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent) inset; }
@@ -269,6 +273,8 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 12l3-4 3 2 3-5 3 3"/><path d="M2 14h12" opacity=".5"/></svg>Frame gen</button>
       <button class="tab" role="tab" data-tab="appearance" aria-selected="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 1.5a6.5 6.5 0 0 0 0 13z" fill="currentColor"/></svg>Appearance</button>
+      <button class="tab" role="tab" data-tab="logs" aria-selected="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M3 2.5h10v11H3z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>Logs</button>
     </nav>
     <div class="status"><span class="dot" id="sdot"></span><span><b id="sname">No phone</b><span id="ssub">Waiting for USB</span></span></div>
   </aside>
@@ -435,10 +441,26 @@
         <p class="hint" id="desk-msg"></p>
       </div>
     </section>
+
+    <!-- Logs: what Monolith did and what went wrong; written in the background, so logging never slows a stream -->
+    <section class="page" data-page="logs" hidden>
+      <h1>Logs</h1>
+      <p class="lede">What Monolith did, and anything that went wrong. Send these when something misbehaves.</p>
+      <div class="row-actions" style="margin-bottom:.8rem">
+        <button class="ghost" id="log-copy">Copy all</button><button class="ghost" id="log-open">Open log folder</button>
+        <label class="check" style="margin:0 0 0 auto"><input type="checkbox" id="log-follow" checked> Follow new lines</label></div>
+      <pre class="logbox" id="logbox" tabindex="0" aria-label="Log" aria-live="off"></pre>
+      <p class="hint" id="log-msg"></p>
+    </section>
   </main>
 <div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta" style="display:grid;gap:.6rem;justify-items:center"><h2 id="rname"></h2><p id="rsub"></p><p class="hint">Click anywhere to continue · drag to spin</p></div></div>
 </div>
 
+<script>
+// errors in this page go to Monolith's log (the app has no console to show them)
+addEventListener("error", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.message} (${e.filename?.split("/").pop()}:${e.lineno})` })], { type: "application/json" })));
+addEventListener("unhandledrejection", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.reason?.message || e.reason}` })], { type: "application/json" })));
+</script>
 <script>
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -586,6 +608,27 @@ async function wifi(body, busy) {
 }
 $("wf-pair-go").onclick = () => wifi({ action: "pair", addr: $("wf-pair").value, code: $("wf-code").value }, "Pairing…");
 $("wf-connect").onclick = () => wifi({ action: "connect", addr: $("wf-addr").value }, "Connecting…");
+// Logs tab: fetches only lines it hasn't got, only while the tab is open; the page keeps at most 1000 lines
+let logSeq = 0, logTimer = 0;
+async function pullLogs() {
+  try {
+    const r = await fetch(`/api/logs?after=${logSeq}`).then((r) => r.json()), box = $("logbox");
+    if (r.lines.length) {
+      const frag = document.createDocumentFragment();
+      for (const [i, line] of r.lines) { logSeq = i; frag.append(el("span", { className: /\b(ERROR|CRITICAL)\b/.test(line) ? "e" : /\bWARNING\b/.test(line) ? "w" : "", textContent: line + "\n" })); }
+      box.append(frag);
+      while (box.childElementCount > 1000) box.firstElementChild.remove();
+      if ($("log-follow").checked) box.scrollTop = box.scrollHeight;
+    }
+    $("log-msg").textContent = `Saved in ${r.folder}`;
+  } catch { /* Monolith is restarting */ }
+}
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+  clearInterval(logTimer); logTimer = 0;
+  if (t.dataset.tab === "logs") { pullLogs(); logTimer = setInterval(pullLogs, 1000); }
+}));
+$("log-copy").onclick = async () => { await navigator.clipboard.writeText($("logbox").textContent); $("log-copy").textContent = "Copied"; setTimeout(() => $("log-copy").textContent = "Copy all", 1200); };
+$("log-open").onclick = async () => { const r = await post("/api/logs"); if (r.error) $("log-msg").textContent = r.error; };
 $("cap").onclick = () => fetch("/api/capture", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 
 /* ---------- 3D phone ---------- */

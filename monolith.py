@@ -16,9 +16,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
+import applog
+import logging
 import lsfg
+import native
 import ws
 from stream import Stream
+
+log = logging.getLogger("monolith")
+LOG_DIR = lsfg.config_file().with_name("logs")
+NATIVE = False  # True once Monolith's own window is up; every other window then opens the same way
 
 FROZEN = getattr(sys, "frozen", False)  # running as Monolith.exe
 HERE = Path(sys.executable if FROZEN else __file__).resolve().parent  # where scrcpy gets unzipped
@@ -140,8 +147,11 @@ def parse_opts(q):
             "dpi": round(h * 160 / 1080)}  # desktop-sized UI at any resolution
 
 
-def app_window(url, size):
-    """Open url as a chromeless app window (Edge ships with Windows); fall back to the default browser."""
+def app_window(url, size, title="Monolith"):
+    """Open url in Monolith's own window; without WebView2, as a chromeless Edge/Chrome window or the default browser."""
+    if NATIVE:
+        native.open_window(title, url, *map(int, size.split(",")))
+        return
     pf = [os.environ.get(k, "") for k in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData")]
     candidates = [shutil.which(n) for n in ("msedge", "google-chrome", "chromium", "chrome")]
     candidates += [Path(b) / rel for b in pf if b for rel in
@@ -203,6 +213,10 @@ class Hub:
         with self.cond:
             if devices == self.devices:
                 return
+            for s_ in devices.keys() - self.devices.keys():
+                log.info("phone %s: %s (%s)", s_, devices[s_]["state"], devices[s_]["model"])
+            for s_ in self.devices.keys() - devices.keys():
+                log.info("phone %s: gone", s_)
             self.devices = devices
             self.specs = {s: v for s, v in self.specs.items() if devices.get(s, {}).get("state") == "device"}
             new = [s for s, d in devices.items() if d["state"] == "device" and s not in self.specs]
@@ -287,6 +301,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, (ICONS_DIR / f"{url.path[7:-4]}.png").read_bytes(), "image/png")
         elif url.path == "/api/app":
             self.send(200, app_state())
+        elif url.path == "/api/logs":
+            after = parse_qs(url.query).get("after", ["0"])[0]
+            self.send(200, {"lines": applog.since(int(after) if after.isdigit() else 0), "folder": str(LOG_DIR)})
         elif url.path == "/capture":
             self.send(200, CAPTURE, "text/html; charset=utf-8")
         elif url.path == "/ws":
@@ -391,7 +408,19 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             if self.path == "/api/capture":  # HDMI capture card: no phone connection needed, the PC just reads the card
-                app_window(f"http://{self.headers['Host']}/capture", "1280,760")
+                app_window(f"http://{self.headers['Host']}/capture", "1280,760", "Monolith · Capture card")
+                return self.send(200, {"ok": True})
+            if self.path == "/api/log":   # an error from one of our pages
+                applog.from_page(body.get("text", ""), time.time())
+                return self.send(200, {"ok": True})
+            if self.path == "/api/logs":  # open the log folder in Explorer
+                if not hasattr(os, "startfile"):
+                    raise ValueError(f"The logs are in {LOG_DIR}")
+                LOG_DIR.mkdir(parents=True, exist_ok=True)
+                os.startfile(LOG_DIR)
+                return self.send(200, {"ok": True})
+            if self.path == "/api/show":  # a second launch of Monolith: bring this one to the front instead
+                native.show_main() if NATIVE else app_window(f"http://{self.headers['Host']}/", "1100,760")
                 return self.send(200, {"ok": True})
             if self.path == "/api/adb":
                 return self.send(200, adb_wifi(body))
@@ -409,7 +438,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not (find_tool("adb") and find_tool("scrcpy-server")):
                     raise ValueError("adb or the phone-side server is missing.")
                 url = f"http://{self.headers['Host']}/view?" + urlencode({**body, "serial": serial})
-                app_window(url, "1280,760" if opts["mode"] == "desktop" else "520,900")
+                app_window(url, "1280,760" if opts["mode"] == "desktop" else "520,900", "Monolith · " + HUB.devices.get(serial, {}).get("model", "Phone"))
             elif self.path == "/api/desktopmode":  # Android's own desktop mode, for phones without DeX (Pixel and others)
                 on = "1" if body.get("on") else "0"
                 cmd = (f"settings put global force_desktop_mode_on_external_displays {on}; "
@@ -424,6 +453,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, {"error": "not found"})
             self.send(200, {"ok": True})
         except (ValueError, KeyError, json.JSONDecodeError, OSError, RuntimeError) as e:
+            log.warning("%s refused: %s", self.path, e)
             self.send(400, {"error": str(e)})
 
 
@@ -453,6 +483,7 @@ def adb_wifi(body):
     except subprocess.TimeoutExpired:
         return {"ok": False, "text": "The phone did not answer. Check both are on the same Wi-Fi."}
     out = (r.stdout + r.stderr).strip()
+    log.info("adb %s %s: %s", args[0], addr, out.splitlines()[-1] if out else r.returncode)
     return {"ok": r.returncode == 0 and not re.search(r"fail|unable|cannot|refused|error", out, re.I), "text": out}
 
 
@@ -580,6 +611,8 @@ def app_action(body):
 def first_run():
     """The first time the packaged app starts, put it on the desktop (once; removing it later is respected)."""
     flag = lsfg.config_file().with_name("installed")
+    if Path(sys.executable).with_name("unins000.exe").exists():
+        return  # installed with Monolith-Setup.exe: the installer made the shortcuts the user asked for
     if CAN_SHORTCUT and not flag.exists():
         try:
             write_shortcuts(True)
@@ -597,24 +630,77 @@ def quit_when_idle(server):
             return server.shutdown()
 
 
+def already_running():
+    """If Monolith is already open, bring it to the front and say so (one Monolith at a time)."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/show", data=b"{}", method="POST",
+                                     headers={"Content-Type": "application/json"})
+        return urllib.request.urlopen(req, timeout=2).status == 200
+    except OSError:
+        return False
+
+
+def smoke(win, out):
+    """CI check of the packaged app: our window loads our page, and WebView2 has the decoders the viewers need."""
+    try:
+        res = win.evaluate_js("document.title + '|' + typeof VideoDecoder + '|' + typeof AudioDecoder + '|' "
+                              "+ typeof MediaStreamTrackProcessor + '|' + !!document.getElementById('icons')")
+    except Exception as e:  # report, don't hang
+        res = f"error: {e}"
+    Path(out).write_text(str(res), encoding="utf-8")
+    log.info("smoke test: %s", res)
+    win.destroy()
+
+
 def main():
-    threading.Thread(target=HUB.track, daemon=True).start()
-    try:  # a fixed port keeps the browser's saved settings (accent color) between launches; any free port if it's taken
+    applog.setup(LOG_DIR)
+    ver = Path(sys.executable).with_name("version.txt")
+    log.info("Monolith %s starting (%s, Python %s, %s)", ver.read_text().strip() if FROZEN and ver.exists() else "dev",
+             sys.platform, sys.version.split()[0], "packaged" if FROZEN else "source")
+    smoke_out = sys.argv[sys.argv.index("--smoke") + 1] if "--smoke" in sys.argv else None
+    try:  # a fixed port keeps the pages' saved settings (accent color) between launches; any free port if it's taken
         server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:
+        if not smoke_out and already_running():
+            log.info("already running: brought the open Monolith to the front")
+            return 0
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # localhost only
     server.daemon_threads = True  # a connected viewer must not keep the process alive on exit
-    threading.Thread(target=quit_when_idle, args=(server,), daemon=True).start()
-    threading.Thread(target=first_run, daemon=True).start()
+    threading.Thread(target=HUB.track, daemon=True).start()
+    if not smoke_out:
+        threading.Thread(target=first_run, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     print(f"Monolith running at {url}  (Ctrl+C to quit)", flush=True)
-    app_window(url, "1100,760")
+    serving = threading.Thread(target=server.serve_forever, daemon=True)
+    serving.start()
+    global NATIVE
     try:
-        server.serve_forever()
+        if native.AVAILABLE:
+            try:
+                NATIVE = True
+                native.run(url, ICONS_DIR / f"{current_icon()}.ico", LOG_DIR.with_name("webview"),
+                           on_ready=(lambda w: smoke(w, smoke_out)) if smoke_out else None)
+                log.info("main window closed: quitting")
+                return 0
+            except Exception:  # no WebView2 runtime, or pywebview failed: a browser window instead
+                NATIVE = False
+                log.exception("native window failed; using a browser window")
+                if smoke_out:
+                    Path(smoke_out).write_text("error: native window failed", encoding="utf-8")
+                    return 1
+        else:
+            log.info("no native window here: using a browser window")
+        # browser window: there is no window of ours to close, so quit once the page is gone and nothing streams
+        threading.Thread(target=quit_when_idle, args=(server,), daemon=True).start()
+        app_window(url, "1100,760")
+        while serving.is_alive():
+            serving.join(1)
     except KeyboardInterrupt:
         pass
     finally:
         HUB.shutdown()
+        applog.stop()
 
 
 if __name__ == "__main__":

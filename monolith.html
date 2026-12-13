@@ -220,6 +220,8 @@
 
   /* device hero */
   .hero { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2rem; }
+  /* dragging a phone must spin it, not select the text around it */
+  .reveal, .hero .stage { -webkit-user-select: none; user-select: none; }
   .hero .stage { min-width: 12rem; cursor: grab; touch-action: none; } .hero .stage:active { cursor: grabbing; }
 
   /* frame gen */
@@ -757,7 +759,7 @@ function spin(host, phone, { drag = true, from = -18, response = .6 } = {}) {
   };
   if (drag) {
     const o = { signal: ctl.signal };
-    host.addEventListener("pointerdown", (e) => { dragging = true; idle = false; clearTimeout(idleT); vy = 0; hist = [[e.clientX, e.timeStamp]]; host.setPointerCapture(e.pointerId); }, o);
+    host.addEventListener("pointerdown", (e) => { e.preventDefault(); getSelection()?.removeAllRanges(); dragging = true; idle = false; clearTimeout(idleT); vy = 0; hist = [[e.clientX, e.timeStamp]]; host.setPointerCapture(e.pointerId); }, o);
     host.addEventListener("pointermove", (e) => { if (!dragging) return;
       ry += (e.clientX - hist.at(-1)[0]) * k; hist.push([e.clientX, e.timeStamp]); hist = hist.filter(([, ts]) => e.timeStamp - ts < 100); }, o);
     const up = () => { if (!dragging) return; dragging = false;

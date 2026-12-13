@@ -51,8 +51,12 @@ resolution, frame rate or bitrate for heavy games. Monolith keeps the delay from
 3. Open Monolith. You don't need Python. `adb` and the phone-side server are included.
 
 Monolith runs in its own windows, drawn by WebView2, the web engine built into Windows 10 and 11; no browser opens.
-On a PC without WebView2 it falls back to an Edge or Chrome window. If SmartScreen warns about an unknown app, click
-**More info › Run anyway**; the installer and exe are unsigned.
+On a PC without WebView2 it falls back to an Edge or Chrome window.
+
+**"Windows protected your PC"**: Monolith isn't signed with a paid code-signing certificate, so Windows warns about
+anything downloaded that it hasn't seen many times. Click **More info › Run anyway** once. Monolith then removes the
+"downloaded" mark from its own files, so it doesn't ask again (an installed Monolith never carries the mark; only the
+installer you downloaded does).
 
 ## Logs
 

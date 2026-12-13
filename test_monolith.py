@@ -642,6 +642,27 @@ class Logs(unittest.TestCase):
             lg.removeHandler(h)
 
 
+class Unblock(unittest.TestCase):
+    def test_removes_the_downloaded_mark_from_every_file_and_ignores_untagged_ones(self):
+        import tempfile
+        d = Path(tempfile.mkdtemp())
+        (d / "sub").mkdir()
+        for f in ("Monolith.exe", "sub/adb.exe"):
+            (d / f).write_text("x")
+        tried, real = [], os.remove
+        def fake_remove(p):
+            tried.append(p)
+            if "adb" in p:
+                raise FileNotFoundError(p)  # this one was never tagged
+        os.remove = fake_remove
+        try:
+            self.assertEqual(monolith.unblock_self(d), 2)  # Monolith.exe and the folder "sub" are tagged
+        finally:
+            os.remove = real
+        self.assertIn(f"{d / 'Monolith.exe'}:Zone.Identifier", tried)
+        self.assertIn(f"{d / 'sub' / 'adb.exe'}:Zone.Identifier", tried)
+
+
 class Parsers(unittest.TestCase):
     def test_devices(self):
         d = parse_devices("R5CT  device usb:1-1 product:x model:Galaxy_S24_Ultra\nABC unauthorized usb:2\n")

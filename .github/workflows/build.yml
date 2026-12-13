@@ -52,6 +52,8 @@ jobs:
       - name: Smoke test (the real exe opens its own window and loads the app)
         shell: pwsh
         run: |
+          # mark the exe as downloaded, like unzipping the release does; Monolith must remove the mark itself
+          Set-Content -Path dist/Monolith/Monolith.exe -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
           $out = Join-Path $pwd "smoke.txt"
           $p = Start-Process dist/Monolith/Monolith.exe -ArgumentList "--smoke", "`"$out`"" -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host "timed out" }
@@ -61,7 +63,9 @@ jobs:
           $r = if (Test-Path $out) { Get-Content $out -Raw } else { "no result" }
           Write-Host "smoke: $r"
           # page title | VideoDecoder | AudioDecoder | MediaStreamTrackProcessor | Appearance tab present
-          if ($r -notmatch '^Monolith\|function\|function\|\w+\|true$') { exit 1 }
+          $mark = Get-Item dist/Monolith/Monolith.exe -Stream Zone.Identifier -ErrorAction SilentlyContinue
+          Write-Host "downloaded mark still there: $([bool]$mark)"
+          if ($r -notmatch '^Monolith\|function\|function\|\w+\|true$' -or $mark) { exit 1 }
 
       - name: Package
         shell: pwsh

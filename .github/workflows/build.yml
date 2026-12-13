@@ -26,7 +26,9 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
           bash server/build.sh
-          unzip -l server/out/monolith-server | grep classes.dex
+          unzip -o -q server/out/monolith-server classes.dex -d server/out/check
+          # the patches and the version Monolith asks for are really in the built server
+          for t in 5.0.1-monolith1 "Monolith: new display requested" setRequestedRefreshRate; do grep -qa "$t" server/out/check/classes.dex || { echo "missing: $t"; exit 1; }; done
       - uses: actions/upload-artifact@v4
         with:
           name: monolith-server

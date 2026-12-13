@@ -22,7 +22,16 @@ PC:    stream.py → WebSocket → view.html → GPU video decoder (WebCodecs) �
 ```
 
 The phone side needs a small program to capture and encode the screen from inside Android. That is
-[scrcpy](https://github.com/Genymobile/scrcpy)'s open-source server (Apache-2.0). Everything on the PC side is Monolith's.
+**Monolith Server**: [scrcpy](https://github.com/Genymobile/scrcpy)'s open-source server (Apache-2.0), built from
+source with Monolith's changes (`server/monolith-server.patch`):
+
+- The Android desktop (DeX / desktop mode) asks Android 14+ to run at your stream's frame rate. Before, it followed the
+  phone screen, which drops to 60 Hz while DeX is up.
+- The encoder is told the real frame rate (stock: always 60), so 90/120 fps frames get the right size budget.
+
+scrcpy's own server ships next to it as the fallback. If a phone won't run Monolith Server, Monolith switches to the
+stock one by itself and remembers that phone until you restart it. **Logs** shows which server each stream uses.
+Everything on the PC side is Monolith's.
 
 ### Why a lagging phone doesn't build up delay
 

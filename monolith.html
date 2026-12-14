@@ -23,24 +23,22 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
 
   /* Sidebar */
   aside { display: flex; flex-direction: column; padding: var(--s5) var(--s3); background: var(--side);
-          border-right: 1px solid var(--line); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+          border-right: 1px solid var(--line); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass);
+          box-shadow: inset -1px 0 0 rgba(255, 255, 255, .03); }
   .brand { display: flex; align-items: center; gap: .6rem; padding: 0 .6rem var(--s6); font-weight: 650;
            font-size: var(--fs-lg); letter-spacing: -.015em; }
   .mark { width: 1.6rem; height: 1.6rem; border-radius: .45rem; }
   nav { position: relative; display: grid; gap: 2px; }
   /* one indicator that springs from tab to tab (JS: navPill), instead of each tab drawing its own */
-  .navpill { position: absolute; left: 0; right: 0; top: 0; height: 2.25rem; border-radius: var(--r-md); background: var(--raised);
-             box-shadow: 0 0 0 1px var(--line) inset; pointer-events: none; will-change: transform; }
-  .navpill::before { content: ""; position: absolute; left: calc(-1 * var(--s3)); top: 28%; bottom: 28%; width: 3px;
-                     border-radius: 0 2px 2px 0; background: var(--accent); }
+  .navpill { position: absolute; left: 0; right: 0; top: 0; height: 2.25rem; border-radius: .625rem; background: var(--accent);
+             box-shadow: 0 1px 0 rgba(255, 255, 255, .16) inset; pointer-events: none; will-change: transform; }
   .tab { position: relative; z-index: 1; display: flex; align-items: center; gap: .7rem; width: 100%; height: 2.25rem; padding: 0 .65rem;
-         border: 0; border-radius: var(--r-md); background: none; color: var(--muted); text-align: left; cursor: pointer;
+         border: 0; border-radius: .625rem; background: none; color: var(--muted); text-align: left; cursor: pointer;
          font-weight: 500; transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
   .tab svg { width: 1rem; height: 1rem; flex: none; transition: color var(--dur-fast) var(--ease); }
   .tab:hover { color: var(--ink); }
   .tab:hover:not([aria-selected="true"]) { background: color-mix(in srgb, var(--raised) 55%, transparent); }
-  .tab[aria-selected="true"] { color: var(--ink); }
-  .tab[aria-selected="true"] svg { color: var(--accent); }
+  .tab[aria-selected="true"], .tab[aria-selected="true"] svg { color: var(--on-accent); }
   .status { margin-top: auto; display: flex; align-items: center; gap: .65rem; padding: var(--s3) .6rem 0;
             border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--muted); }
   .status b { display: block; color: var(--ink); font-weight: 550; }
@@ -49,11 +47,12 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   /* Content */
   main { overflow-y: auto; scrollbar-gutter: stable; }
   .page { max-width: 48rem; padding: var(--s10) 3rem 4rem; }
-  h1 { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: -.025em; font-weight: 650; margin: 0; text-wrap: balance; }
+  h1 { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: -.02em; font-weight: 700; margin: 0; text-wrap: balance; }
   .lede { color: var(--muted); margin: var(--s2) 0 var(--s8); max-width: 38rem; text-wrap: pretty; }
-  h2 { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
-       color: var(--faint); margin: var(--s8) 0 var(--s3); }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow);
+  /* iOS grouped-list section header: small grey caps, aligned with the row text inside the group */
+  h2 { font-size: var(--fs-xs); font-weight: 500; letter-spacing: .04em; text-transform: uppercase;
+       color: var(--faint); margin: var(--s8) var(--s4) var(--s2); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: none;
           backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
 
   /* status: always a dot AND words, never color alone */
@@ -67,14 +66,17 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .chip.live { color: var(--ink); background: color-mix(in srgb, var(--accent) 18%, var(--raised)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent) inset; }
   .chip.warn { color: var(--warn); }
 
-  .devices { display: grid; gap: var(--s2); }
+  .devices { display: grid; border-radius: var(--r-lg); overflow: hidden; box-shadow: 0 0 0 1px var(--line) inset; }
+  .devices:empty { display: none; }
   .device { display: flex; align-items: center; gap: .9rem; width: 100%; min-height: 3.75rem; padding: .8rem 1rem;
-            background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow);
+            background: var(--panel); border: 0; border-radius: 0; box-shadow: none;
             text-align: left; cursor: pointer;
             transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), transform var(--dur-slow) var(--ease-out); }
-  .device:hover:not(:disabled) { border-color: var(--line-2); }
-  .device[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 70%, transparent);
-                                 background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+  .devices .device + .device { background: linear-gradient(var(--line), var(--line)) no-repeat 3.4rem 0 / 100% 1px, var(--panel); }
+  .device:hover:not(:disabled) { filter: brightness(1.12); }
+  .device[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+  .device[aria-pressed="true"]::after { content: ""; width: .8rem; height: .45rem; margin-left: .2rem; border: solid var(--accent);
+                                        border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); flex: none; }
   .device:disabled { cursor: default; }
   .device .name { font-weight: 550; }
   .device .meta { display: block; font-size: var(--fs-sm); color: var(--muted); }
@@ -83,17 +85,25 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .enter { animation: rise var(--dur-in) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 
-  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; gap: 3px;
-         background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-lg); }
-  .seg .thumb { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: calc(var(--r-lg) - 3px); background: var(--raised);
-                box-shadow: 0 0 0 1px var(--line-2) inset, var(--shadow); pointer-events: none; will-change: transform; }
-  .seg button { position: relative; z-index: 1; height: 2.25rem; border: 0; border-radius: var(--r-md); background: none; color: var(--muted);
-                font-weight: 500; cursor: pointer; transition: color var(--dur-fast) var(--ease); }
+  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; gap: 2px;
+         background: var(--sunken); border: 1px solid var(--line); border-radius: .6rem; }
+  .seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: .45rem; background: var(--raised);
+                box-shadow: 0 0 0 .5px var(--line-2) inset, 0 3px 8px rgba(0, 0, 0, .25), 0 3px 1px rgba(0, 0, 0, .06); pointer-events: none; will-change: transform; }
+  .seg button { position: relative; z-index: 1; height: 2rem; border: 0; border-radius: .45rem; background: none; color: var(--muted);
+                font-weight: 600; font-size: var(--fs-sm); cursor: pointer; transition: color var(--dur-fast) var(--ease); }
   .seg button:hover { color: var(--ink); }
   .seg button[aria-pressed="true"] { color: var(--ink); }
   .seg-note { font-size: var(--fs-sm); color: var(--muted); margin: var(--s2) .1rem 0; }
 
-  .fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3); }
+  .fields { display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden;
+            backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+  .fields > label { display: flex; align-items: center; gap: var(--s3); min-height: 2.75rem; padding: .3rem .4rem .3rem var(--s4);
+                    font-size: var(--fs-md); color: var(--ink); font-weight: 400; }
+  .fields > label + label { background: linear-gradient(var(--line), var(--line)) no-repeat var(--s4) 0 / 100% 1px; }
+  .fields > label > :last-child { margin-left: auto; }
+  .fields > label > select, .fields > label > input { width: auto; max-width: 60%; min-width: 7rem; height: 2.25rem; border-color: transparent;
+                    background-color: transparent; color: var(--muted); text-align: right; text-align-last: right; }
+  .fields > label > input[type=range] { width: 40%; min-width: 0; }
   label { display: grid; gap: .4rem; font-size: var(--fs-sm); color: var(--muted); font-weight: 500; }
   select, input[type="text"], input[type="number"] {
     width: 100%; height: 2.375rem; padding: 0 .75rem; background: var(--sunken); border: 1px solid var(--line);
@@ -107,8 +117,23 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
   option { background: #10141d; }
   input::placeholder { color: var(--faint); }
-  .check { display: flex; align-items: center; gap: .6rem; margin-top: var(--s4); font-size: .875rem; color: var(--ink); cursor: pointer; font-weight: 400; }
-  .check input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .check { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: .6rem; margin-top: var(--s4);
+           font-size: .875rem; color: var(--ink); cursor: pointer; font-weight: 400; }
+  /* a toggle on its own is an iOS settings row: text left, switch right */
+  .page > .check, .card > .check { justify-content: space-between; min-height: 2.75rem; padding: 0 .6rem 0 var(--s4); font-size: var(--fs-md);
+                                   background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .card > .check { border: 0; background: none; padding: 0; }
+  /* iOS switch: still a checkbox (labels, Space and screen readers keep working), drawn as a track and a sliding thumb */
+  input[role=switch] { appearance: none; position: relative; flex: none; width: 2.55rem; height: 1.55rem; margin: 0; border-radius: 999px;
+                       background: color-mix(in srgb, var(--ink) 22%, transparent); cursor: pointer;
+                       transition: background-color var(--dur-in) var(--ease); }
+  input[role=switch]::before { content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.55rem - 4px); aspect-ratio: 1; border-radius: 50%;
+                               background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(0, 0, 0, .04);
+                               transition: transform 350ms var(--ease-out); }   /* ~ a critically damped spring, response .35 s */
+  input[role=switch]:checked { background: var(--ok); }
+  input[role=switch]:checked::before { transform: translateX(1rem); }
+  input[role=switch]:active::before { width: calc(1.55rem + 2px); }
+  input[role=switch]:checked:active::before { transform: translateX(calc(1rem - 6px)); }
   details { margin-top: var(--s4); }
   summary { cursor: pointer; font-size: var(--fs-sm); color: var(--muted); width: fit-content; list-style: none; display: flex; align-items: center; gap: .35rem; }
   summary::-webkit-details-marker { display: none; }
@@ -123,17 +148,17 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   button:not(:disabled):active { transform: scale(.97); transition-duration: var(--dur-press); }
   .actions { display: flex; align-items: center; gap: var(--s4); margin-top: var(--s8); }
   .primary, .ghost { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; height: 2.5rem; padding: 0 1.15rem;
-                     border-radius: var(--r-md); font-weight: 600; cursor: pointer; white-space: nowrap;
+                     border-radius: 999px; font-weight: 600; cursor: pointer; white-space: nowrap;
                      transition: transform var(--dur-slow) var(--ease-out), background-color var(--dur-fast) var(--ease),
                                  border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease); }
   .primary { border: 0; background: var(--accent); color: var(--on-accent);
              box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 6px 16px -8px color-mix(in srgb, var(--accent) 80%, transparent); }
   .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #fff); }
-  .primary.stop { background: var(--raised); color: var(--bad); box-shadow: 0 0 0 1px var(--line-2) inset; }
+  .primary.stop { background: color-mix(in srgb, var(--bad) 16%, var(--raised)); color: var(--bad); box-shadow: none; }
   .primary.stop:hover { background: color-mix(in srgb, var(--bad) 12%, var(--raised)); }
   .primary:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
-  .ghost { border: 1px solid var(--line-2); background: var(--panel); color: var(--ink); font-weight: 500; }
-  .ghost:hover:not(:disabled) { background: var(--raised); border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
+  .ghost { border: 0; background: color-mix(in srgb, var(--accent) 16%, var(--raised)); color: color-mix(in srgb, var(--accent) 35%, #fff); font-weight: 600; }
+  .ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 24%, var(--raised)); }
   .ghost:disabled { opacity: .45; cursor: not-allowed; }
   .ghost.small { height: 2rem; padding: 0 .75rem; font-size: var(--fs-sm); }
   .msg { font-size: .875rem; color: var(--muted); white-space: pre-wrap; }
@@ -191,11 +216,12 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .preview { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); border-top: 1px solid var(--line); }
 
   /* toast: confirmations that don't move the layout */
-  .toast { position: fixed; left: 50%; bottom: 1.5rem; z-index: 60; display: flex; align-items: center; gap: .55rem; padding: .6rem 1rem;
+  .toast { position: fixed; left: 50%; top: 1rem; z-index: 60; display: flex; align-items: center; gap: .55rem; padding: .6rem 1rem;
            border-radius: 999px; background: var(--raised); color: var(--ink); font-size: .875rem; font-weight: 500;
-           box-shadow: 0 0 0 1px var(--line-2) inset, 0 12px 32px -12px rgba(0,0,0,.8); transform: translate(-50%, 1rem); opacity: 0;
+           box-shadow: 0 0 0 1px var(--line-2) inset, 0 12px 32px -12px rgba(0,0,0,.8); transform: translate(-50%, -1.5rem) scale(.96); opacity: 0;
+           backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6);
            pointer-events: none; transition: opacity var(--dur-out) var(--ease-in), transform var(--dur-out) var(--ease-in); }
-  .toast.on { opacity: 1; transform: translate(-50%, 0); transition: opacity var(--dur-in) var(--ease-out), transform var(--dur-slow) var(--ease-out); }
+  .toast.on { opacity: 1; transform: translate(-50%, 0) scale(1); transition: opacity var(--dur-in) var(--ease-out), transform var(--dur-slow) var(--ease-out); }
   .toast svg { width: 1rem; height: 1rem; color: var(--ok); }
   .toast.err svg { display: none; } .toast.err { color: var(--bad); }
 
@@ -204,7 +230,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     aside { flex-direction: row; align-items: center; padding: .6rem; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
     .brand { padding: 0 .6rem; } nav { grid-auto-flow: column; } .status, .side-foot, .navpill { display: none; }
     .tab { height: 2.75rem; } .tab[aria-selected="true"] { background: var(--raised); }
-    .page { padding: var(--s6) var(--s5) 3rem; } .fields, .specs, .themes { grid-template-columns: 1fr; }
+    .page { padding: var(--s6) var(--s5) 3rem; } .specs, .themes { grid-template-columns: 1fr; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; animation-iteration-count: 1 !important; }
@@ -295,7 +321,6 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .preset[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); box-shadow: 0 0 0 1px var(--accent) inset; }
   .preset b { display: block; font-weight: 600; } .preset span { font-size: var(--fs-xs); color: var(--muted); }
   .preset.max b { background: linear-gradient(90deg, #76b900, #b6f24a); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .fields.three { grid-template-columns: repeat(3, 1fr); }
   input[type=range] { width: 100%; height: 1.25rem; accent-color: var(--accent); cursor: pointer; }
   output { color: var(--ink); font-variant-numeric: tabular-nums; }
   .icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s3); }
@@ -312,8 +337,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .logbox:empty::before { content: "Nothing logged yet."; color: var(--faint); }
   .logbox .w { color: var(--warn); } .logbox .e { color: var(--bad); }
   .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: .7rem; color: var(--ink); }
-  .steps li { counter-increment: s; display: grid; grid-template-columns: 1.5rem 1fr; gap: .7rem; align-items: start; }
-  .steps li::before { content: counter(s); display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; font-size: var(--fs-xs); font-weight: 600;
+  .steps li { counter-increment: s; position: relative; padding-left: 2.2rem; }   /* block, not grid: inline <b> stays in the sentence */
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; font-size: var(--fs-xs); font-weight: 600;
                       color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-variant-numeric: tabular-nums; }
   .hint { font-size: var(--fs-sm); color: var(--muted); margin: .6rem 0 0; white-space: pre-line; }
   .row-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s5); }
@@ -387,7 +412,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
         <label>Bitrate
           <select id="bitrate"><option value="auto" selected>Auto</option><option value="8">8 Mbps (light)</option><option value="16">16 Mbps</option><option value="24">24 Mbps</option><option value="40">40 Mbps (max)</option></select></label>
       </div>
-      <label class="check"><input type="checkbox" id="audio" checked> Play the phone's audio on this PC</label>
+      <label class="check"><input type="checkbox" role="switch" id="audio" checked> Play the phone's audio on this PC</label>
       <details id="adv">
         <summary>Advanced</summary>
         <label>Start app on launch (use if the desktop opens empty)
@@ -434,6 +459,9 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
           Pick a resolution in the viewer's top bar; DeX looks sharpest when its external screen is set to the same one.</p>
       </div>
       <h2>Keyboard &amp; mouse</h2>
+      <div class="fields"><label>Send to the phone
+          <select id="cap-input"><option value="kbm">Keyboard &amp; mouse</option><option value="kb">Keyboard only (the mouse is plugged into the phone)</option><option value="mouse">Mouse only (the keyboard is plugged into the phone)</option></select></label></div>
+      <p class="hint" style="margin:.5rem var(--s4) var(--s4)">Esc goes to the phone, once per press. To get your mouse back, hold Esc for 5 seconds or press the Windows key.</p>
       <div class="card" style="padding:1.1rem 1.3rem">
         <p class="hint" style="margin-top:0">The viewer sends this PC's keyboard and mouse to the phone (as a real keyboard and mouse, so DeX shows its own cursor).
           It needs adb: a USB cable from the phone to this PC, or wireless debugging. With only the hub plugged into the phone, pair it over Wi-Fi once:
@@ -481,7 +509,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
         <label>Upscaler<select id="ls-scale"><option value="OFF">Off</option><option value="FSR">AMD FSR</option><option value="NIS">NVIDIA NIS</option><option value="LS1">LS1</option><option value="SGSR">SGSR</option></select></label>
         <label>Profile<select id="ls-profile"></select></label>
       </div>
-      <label class="check"><input type="checkbox" id="ls-perf"> Performance mode (lighter model)</label>
+      <label class="check"><input type="checkbox" role="switch" id="ls-perf"> Performance mode (lighter model)</label>
       <p class="hint" id="ls-gpu"></p>
       <div class="row-actions">
         <button class="primary" id="ls-apply">Apply &amp; launch</button>
@@ -508,7 +536,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       <div class="icons" id="icons" role="radiogroup" aria-label="App icon"></div>
       <h2>Desktop</h2>
       <div class="card" style="padding:1rem 1.1rem">
-        <label class="check" style="margin:0"><input type="checkbox" id="desk"> Show Monolith on my desktop</label>
+        <label class="check" style="margin:0"><input type="checkbox" role="switch" id="desk"> Show Monolith on my desktop</label>
         <p class="hint" id="desk-msg"></p>
       </div>
     </section>
@@ -519,7 +547,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       <p class="lede">What Monolith did, and anything that went wrong. Send these when something misbehaves.</p>
       <div class="row-actions" style="margin-bottom:.8rem">
         <button class="ghost" id="log-copy">Copy all</button><button class="ghost" id="log-open">Open log folder</button>
-        <label class="check" style="margin:0 0 0 auto"><input type="checkbox" id="log-follow" checked> Follow new lines</label></div>
+        <label class="check" style="margin:0 0 0 auto"><input type="checkbox" role="switch" id="log-follow" checked> Follow new lines</label></div>
       <pre class="logbox" id="logbox" tabindex="0" aria-label="Log" aria-live="off"></pre>
       <p class="hint" id="log-msg"></p>
     </section>
@@ -590,7 +618,8 @@ function toast(text, err = false) {
 
 /* ---------- glide: an indicator that springs to the selected item, from wherever it is (interruptible) ---------- */
 function glider(thumb, axis) {
-  const pos = spring(0, .86, .32); let raf = 0, prev = 0, placed = false;
+  const pos = spring(0, 1, .35);   // critically damped: glides, never bounces
+  let raf = 0, prev = 0, placed = false;
   const frame = (now) => {
     const dt = Math.min((now - prev) / 1000, 1 / 20); prev = now; const p = pos.step(dt);
     thumb.style.transform = axis === "x" ? `translateX(${p}px)` : `translateY(${p}px)`;
@@ -758,6 +787,8 @@ document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () 
 }));
 $("log-copy").onclick = async () => { await navigator.clipboard.writeText($("logbox").textContent); toast(`Copied ${$("logbox").childElementCount} log lines`); };
 $("log-open").onclick = async () => { const r = await post("/api/logs"); if (r.error) $("log-msg").textContent = r.error; };
+$("cap-input").value = localStorage.getItem("capInput") || "kbm";   // shared with the capture window (same origin)
+$("cap-input").onchange = (e) => localStorage.setItem("capInput", e.target.value);
 $("cap").onclick = () => fetch("/api/capture", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 
 /* ---------- 3D phone ---------- */
@@ -901,7 +932,8 @@ function spring(value, damping = 1, response = .4) {
   return { value, target: value, v: 0, damping, response,
     step(dt) {
       const k = (2 * Math.PI / this.response) ** 2, c = 4 * Math.PI * this.damping / this.response;
-      for (let n = Math.ceil(dt / .008), h = dt / n; n--;) { this.v += (-k * (this.value - this.target) - c * this.v) * h; this.value += this.v * h; }
+      if (!(dt > 0)) return this.value;   // rAF's frame time can be a hair before performance.now(): a negative dt looped forever
+      for (let n = Math.ceil(dt / .008), h = dt / n; n-- > 0;) { this.v += (-k * (this.value - this.target) - c * this.v) * h; this.value += this.v * h; }
       return this.value;
     },
     get settled() { return Math.abs(this.v) < .001 && Math.abs(this.value - this.target) < .001; } };

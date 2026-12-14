@@ -50,6 +50,7 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
     <option value="1920x1080@60">1080p 60</option><option value="1920x1080@30">1080p 30</option><option value="1280x720@60">720p 60</option>
     <option value="1280x720@120">720p 120</option></select>
   <select id="phone" aria-label="Send keyboard and mouse to"><option value="">Keyboard &amp; mouse: off</option></select>
+  <select id="input" aria-label="What to send"><option value="kbm">Keyboard &amp; mouse</option><option value="kb">Keyboard only</option><option value="mouse">Mouse only</option></select>
   <span id="kb"></span><button id="full">Full screen</button></div>
 <div id="hud"></div>
 <div id="hint" hidden>Under 50 fps: set DeX's external screen to 1920×1080 on the phone. A 4K signal usually comes out of a capture card at 30 fps.</div>
@@ -154,10 +155,10 @@ $("res").value = localStorage.getItem("capRes") || "auto";
 $("res").onchange = async (e) => { localStorage.setItem("capRes", e.target.value); const { cams, mics } = await devices(); const c = cams.find((d) => d.deviceId === openId) || cams[0];
   c && open(c, mics).catch((x) => say("The card can't do that resolution", String(x.message || x))); };
 $("tap").onclick = () => v.play().then(() => $("tap").hidden = true);
-// in full screen, keyboard lock lets keys Windows normally keeps (Win, Alt+Tab, Esc) go to DeX; hold Esc to leave
+// in full screen, keyboard lock keeps Esc for the phone (browser fallback; Monolith's own window swallows Esc in native.py)
 $("full").onclick = () => window.pywebview?.api ? window.pywebview.api.toggle_fullscreen()   // Monolith's own window
   : document.fullscreenElement ? document.exitFullscreen()
-  : document.documentElement.requestFullscreen().then(() => ws && navigator.keyboard?.lock?.()).catch(() => {});
+  : document.documentElement.requestFullscreen().then(() => ws && navigator.keyboard?.lock?.(["Escape"])).catch(() => {});
 addEventListener("pointermove", () => { $("bar").classList.remove("hide"); clearTimeout(hideTimer); hideTimer = setTimeout(() => $("bar").classList.add("hide"), 2500); });
 
 /* ---------- keyboard + mouse -> the phone (over adb: USB, or Wi-Fi when the phone is only on the hub) ----------
@@ -172,15 +173,30 @@ for (let i = 0; i < 26; i++) HID["Key" + String.fromCharCode(65 + i)] = 4 + i;
 for (let i = 1; i <= 9; i++) { HID["Digit" + i] = 29 + i; HID["Numpad" + i] = 88 + i; }
 HID.Digit0 = 39;
 for (let i = 1; i <= 12; i++) HID["F" + i] = 57 + i;
-const MOD = { ControlLeft: 1, ShiftLeft: 2, AltLeft: 4, MetaLeft: 8, ControlRight: 16, ShiftRight: 32, AltRight: 64, MetaRight: 128 };
+// no Meta: the Win key is how you get out, so it never goes to the phone
+const MOD = { ControlLeft: 1, ShiftLeft: 2, AltLeft: 4, ControlRight: 16, ShiftRight: 32, AltRight: 64 };
 
 let ws = null, wantPhone = null, retryMs = 2000, mods = 0, held = [], gb = 0, mdx = 0, mdy = 0, flushT = 0, lastSend = 0;
 const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
 const kbStatus = (t, on = false) => { $("kb").textContent = t; $("kb").className = on ? "on" : ""; };
 const report = () => send({ t: "kb", m: mods, k: held.slice(-6) });   // full state every time: nothing can stick
 
+const mode = () => $("input").value;   // kbm | kb | mouse
+const LOCKED_HINT = window.pywebview ? "Mouse on phone · hold Esc or press Win to get it back" : "Mouse on phone · Esc to get it back";
+// Esc: one tap per press however long it's held (no Esc spam in games); held 5 s, it gives the mouse back.
+// Monolith's window calls this from its Esc hook (native.py); a plain browser gets the keydown instead.
+let escDown = false, escT = 0;
+window.monolithEsc = (down) => {
+  if (down === escDown) return;
+  escDown = down; clearTimeout(escT);
+  if (!down) return;
+  if (mode() !== "mouse") { send({ t: "kb", m: mods, k: held.concat(41).slice(-6) }); report(); }
+  escT = setTimeout(() => document.exitPointerLock?.(), 5000);
+};
 function onKey(e, down) {
-  if (ws?.readyState !== 1 || e.target.tagName === "SELECT") return;
+  if (e.target.tagName === "SELECT") return;
+  if (e.code === "Escape") { if (ws?.readyState === 1) e.preventDefault(); return monolithEsc(down); }
+  if (ws?.readyState !== 1 || mode() === "mouse") return;
   const bit = MOD[e.code], u = HID[e.code];
   if (bit === undefined && u === undefined) return;
   e.preventDefault();
@@ -192,6 +208,7 @@ function onKey(e, down) {
 addEventListener("keydown", (e) => onKey(e, true));
 addEventListener("keyup", (e) => onKey(e, false));
 function releaseAll() {   // window lost focus: let go of everything, or the phone would see keys held forever
+  monolithEsc(false);
   if (mods || held.length) { mods = 0; held = []; report(); }
   if (gb) { gb = 0; send({ t: "m", x: 0, y: 0, b: 0 }); }
 }
@@ -214,7 +231,7 @@ function moved(e) {
 addEventListener("onpointerrawupdate" in window ? "pointerrawupdate" : "mousemove", moved);
 for (const [ev, down] of [["mousedown", 1], ["mouseup", 0]]) addEventListener(ev, (e) => {
   if (!locked()) {   // a click on the picture hands the mouse to the phone
-    if (down && ws?.readyState === 1 && !e.target.closest("#bar")) { const t = cv.hidden ? v : cv; t.requestPointerLock?.({ unadjustedMovement: true })?.catch?.(() => t.requestPointerLock()); }
+    if (down && ws?.readyState === 1 && mode() !== "kb" && !e.target.closest("#bar")) { const t = cv.hidden ? v : cv; t.requestPointerLock?.({ unadjustedMovement: true })?.catch?.(() => t.requestPointerLock()); }
     return;
   }
   e.preventDefault(); clearTimeout(flushT); flushT = 0;
@@ -226,8 +243,9 @@ addEventListener("wheel", (e) => { if (!locked()) return; e.preventDefault();
   send({ t: "m", x: 0, y: 0, b: gb, w: n }); }, { passive: false });
 document.addEventListener("pointerlockchange", () => {
   document.body.classList.toggle("locked", locked());
+  window.pywebview?.api?.grab?.(locked());   // Monolith's window: hold Esc for the phone while the mouse is there
   if (!locked() && gb) { gb = 0; send({ t: "m", x: 0, y: 0, b: 0 }); }
-  if (ws?.readyState === 1) kbStatus(locked() ? "Mouse on phone · Esc to get it back" : "Click the picture to use the mouse", true);
+  if (ws?.readyState === 1) kbStatus(locked() ? LOCKED_HINT : idleHint(), true);
 });
 
 function connect(serial) {
@@ -238,13 +256,18 @@ function connect(serial) {
   kbStatus("Connecting…");
   const s = ws = new WebSocket(`ws://${location.host}/ws?serial=${encodeURIComponent(serial)}&mode=keys`);
   s.onmessage = (ev) => { if (typeof ev.data !== "string") return; const m = JSON.parse(ev.data);
-    if (m.k === "hello") { retryMs = 2000; kbStatus("Click the picture to use the mouse", true); }
+    if (m.k === "hello") { retryMs = 2000; kbStatus(idleHint(), true); }
     else if (m.k === "error") kbStatus(m.text.split("\n")[0]); };
   // each reconnect plugs a new keyboard into the phone, so back off (2, 4, 8... up to 30 s) instead of hammering it
   s.onclose = () => { if (ws !== s) return; ws = null; document.exitPointerLock?.(); kbStatus(`Phone disconnected · retrying in ${retryMs / 1000} s`);
     setTimeout(() => wantPhone === serial && !ws && connect(serial), retryMs); retryMs = Math.min(retryMs * 2, 30000); };
 }
 $("phone").onchange = (e) => connect(e.target.value);
+const idleHint = () => mode() === "kb" ? "Typing goes to the phone" : "Click the picture to use the mouse";
+$("input").value = localStorage.getItem("capInput") || "kbm";
+// a new session, so the old one's virtual keyboard/mouse leave the phone; mouse only never plugs in a keyboard
+$("input").onchange = (e) => { localStorage.setItem("capInput", e.target.value); wantPhone && connect(wantPhone); };
+addEventListener("storage", (e) => { if (e.key === "capInput" && e.newValue !== $("input").value) { $("input").value = e.newValue; wantPhone && connect(wantPhone); } });
 
 // phones adb can see (USB, or Wi-Fi after pairing in Monolith's Capture tab); refreshed every few seconds
 async function phones() {

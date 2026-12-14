@@ -92,10 +92,10 @@ jobs:
           if (-not (Test-Path dist/Monolith/monolith-server)) { Write-Host "Monolith Server missing"; exit 1 }
           $r = if (Test-Path $out) { Get-Content $out -Raw } else { "no result" }
           Write-Host "smoke: $r"
-          # page title | VideoDecoder | AudioDecoder | MediaStreamTrackProcessor | Appearance tab present
+          # page title | VideoDecoder | AudioDecoder | MediaStreamTrackProcessor | Appearance tab present | Esc hook installs
           $mark = Get-Item dist/Monolith/Monolith.exe -Stream Zone.Identifier -ErrorAction SilentlyContinue
           Write-Host "downloaded mark still there: $([bool]$mark)"
-          if ($r -notmatch '^Monolith\|function\|function\|\w+\|true$' -or $mark) { exit 1 }
+          if ($r -notmatch '^Monolith\|function\|function\|\w+\|true\|True$' -or $mark) { exit 1 }
 
       - name: Package
         shell: pwsh

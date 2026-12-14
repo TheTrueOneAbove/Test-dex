@@ -819,6 +819,15 @@ class FindTool(unittest.TestCase):
 
 
 @unittest.skipUnless(__import__("shutil").which("node"), "needs node")
+class NewerBuild(unittest.TestCase):
+    def test_compare(self):
+        self.assertEqual(monolith.newer_build("1.0.36", "build-37"), 37)
+        self.assertIsNone(monolith.newer_build("1.0.36", "build-36"))
+        self.assertIsNone(monolith.newer_build("1.0.36", "build-9"))   # numbers, not strings
+        self.assertIsNone(monolith.newer_build("dev", "build-99"))     # running from source: never offer
+        self.assertIsNone(monolith.newer_build("1.0.36", None))
+
+
 class SpringStep(unittest.TestCase):
     def test_negative_or_zero_dt_returns_instead_of_looping(self):
         import re, subprocess

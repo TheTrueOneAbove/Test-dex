@@ -224,6 +224,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .toast.on { opacity: 1; transform: translate(-50%, 0) scale(1); transition: opacity var(--dur-in) var(--ease-out), transform var(--dur-slow) var(--ease-out); }
   .toast svg { width: 1rem; height: 1rem; color: var(--ok); }
   .toast.err svg { display: none; } .toast.err { color: var(--bad); }
+  .toast[hidden] { display: none; } .toast.update.on { pointer-events: auto; } .toast.update { padding: .35rem .35rem .35rem 1rem; } .toast.update button { height: 2rem; padding: 0 .9rem; }
 
   @media (max-width: 46rem) {
     .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -553,6 +554,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     </section>
   </main>
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span></span></div>
+<div class="toast update" id="update" role="alert" hidden><span></span><button class="primary" id="update-go">Update</button><button class="ghost" id="update-later">Later</button></div>
 <div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta" style="display:grid;gap:.6rem;justify-items:center"><h2 id="rname"></h2><p id="rsub"></p><p class="hint">Click anywhere to continue · drag to spin</p></div></div>
 </div>
 
@@ -1137,6 +1139,20 @@ $("desk").onchange = async (e) => {
   if (r.error) { $("desk-msg").textContent = r.error; e.target.checked = !e.target.checked; } else { appState = r; renderApp(); $("desk-msg").textContent = r.desktop ? "On your desktop." : "Removed from your desktop."; }
 };
 fetch("/api/app").then((r) => r.json()).then((s) => { appState = s; renderApp(); showIcon(s.icon); });
+
+/* ---------- update: a newer build on GitHub, offered once per launch ---------- */
+fetch("/api/update").then((r) => r.json()).then((u) => {
+  if (!u.available) return;
+  const b = $("update"); b.querySelector("span").textContent = `Monolith build ${u.build} is out`;
+  b.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add("on")));
+  $("update-later").onclick = () => { b.classList.remove("on"); setTimeout(() => { b.hidden = true; }, 400); };
+  $("update-go").onclick = async (e) => {
+    e.target.disabled = true; b.querySelector("span").textContent = "Downloading…";
+    const r = await post("/api/update");
+    b.querySelector("span").textContent = r.error ? r.error : "Installing: Monolith will close";
+    if (r.error) e.target.disabled = false;
+  };
+});
 
 render();
 placeGliders();

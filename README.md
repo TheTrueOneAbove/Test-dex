@@ -54,7 +54,8 @@ resolution, frame rate or bitrate for heavy games. Monolith keeps the delay from
 1. Download **Monolith-Setup.exe** from the
    [latest release](https://github.com/TheTrueOneAbove/Test-dex/releases/latest) and run it. It installs for your
    Windows user only (no admin rights), adds Monolith to the Start menu and, if you tick it, the desktop, and can be
-   removed from Settings › Apps. To update, run the newer installer. (Prefer no install? **Monolith-win64.zip** runs
+   removed from Settings › Apps. Each time it starts, Monolith checks GitHub for a newer build and shows an
+   **Update** banner: it downloads the new installer, runs it, and closes so the installer can replace it. (Prefer no install? **Monolith-win64.zip** runs
    from any folder.)
 2. On the phone, turn on **Developer options**, then **USB debugging**, and plug the phone in.
 3. Open Monolith. You don't need Python. `adb` and the phone-side server are included.

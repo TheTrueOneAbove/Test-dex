@@ -316,7 +316,8 @@ cv.addEventListener("wheel", (e) => {
 }, { passive: false });
 
 /* ---------- game mouse: the cursor is captured and the phone sees a real mouse (relative motion), like Android's own ---------- */
-// Minecraft launchers (Zalith, Pojav...) ignore touch-style cursors but understand a mouse. Esc releases the cursor; click to take it back.
+// Minecraft launchers (Zalith, Pojav...) ignore touch-style cursors but understand a mouse. Hold Esc 5 s or press Win to release
+// the cursor (Esc alone goes to the game); click to take it back.
 let gameMode = false, gb = 0, wheelAcc = 0;
 const locked = () => document.pointerLockElement === cv;
 // raw movement (no Windows pointer acceleration), which is what a game expects; plain lock if the browser refuses
@@ -330,6 +331,7 @@ function setGame(on) {
 $("b-mouse").onclick = () => setGame(!gameMode);
 document.addEventListener("pointerlockchange", () => {
   $("b-mouse").classList.toggle("on", locked());
+  window.pywebview?.api?.grab?.(locked());   // Monolith's window: Esc goes to the phone while the cursor is captured
   if (!locked() && gb) { gb = 0; send({ t: "m", x: 0, y: 0, b: 0 }); }   // never leave a button held on the phone
 });
 document.addEventListener("mousemove", (e) => { if (locked()) { mdx += e.movementX; mdy += e.movementY; } });
@@ -365,11 +367,11 @@ const KC = { Enter: 66, NumpadEnter: 66, Backspace: 67, Delete: 112, Tab: 61, Sp
   ArrowLeft: 21, ArrowRight: 22, Home: 122, End: 123, PageUp: 92, PageDown: 93, Insert: 124, Comma: 55, Period: 56,
   Minus: 69, Equal: 70, BracketLeft: 71, BracketRight: 72, Backslash: 73, Semicolon: 74, Quote: 75, Slash: 76,
   Backquote: 68, ShiftLeft: 59, ShiftRight: 60, ControlLeft: 113, ControlRight: 114, AltLeft: 57, AltRight: 58,
-  MetaLeft: 117, MetaRight: 118, CapsLock: 115, ContextMenu: 82, Escape: desktop ? 111 : 4 };
+  CapsLock: 115, ContextMenu: 82, Escape: desktop ? 111 : 4 };
 for (let i = 0; i < 26; i++) KC["Key" + String.fromCharCode(65 + i)] = 29 + i;
 for (let i = 0; i < 10; i++) { KC["Digit" + i] = 7 + i; KC["Numpad" + i] = 144 + i; }
 for (let i = 1; i <= 12; i++) if (![5, 11, 12].includes(i)) KC["F" + i] = 130 + i;   // F5/F11/F12 stay with the window
-const meta = (e) => (e.shiftKey ? 0x41 : 0) | (e.altKey ? 0x12 : 0) | (e.ctrlKey ? 0x3000 : 0) | (e.metaKey ? 0x30000 : 0);
+const meta = (e) => (e.shiftKey ? 0x41 : 0) | (e.altKey ? 0x12 : 0) | (e.ctrlKey ? 0x3000 : 0);   // no Meta: Win is how you get out
 
 // What a US keyboard types on each key. If your layout types something else (AZERTY, é, ü...), we send the character
 // itself, so typing is right on any layout; matching keys are real key presses, which games need (hold W to walk).
@@ -377,8 +379,20 @@ const US = { Comma: ",", Period: ".", Minus: "-", Equal: "=", BracketLeft: "[", 
   Semicolon: ";", Quote: "'", Slash: "/", Backquote: "`", Space: " " };
 const usChar = (code) => /^Key[A-Z]$/.test(code) ? code[3].toLowerCase() : /^Digit\d$/.test(code) ? code[5] : US[code];
 
+// Esc: one tap per press however long it's held (no Esc spam in games); held 5 s, it releases the cursor.
+// Monolith's window calls this from its Esc hook (native.py); a plain browser gets the keydown instead.
+let escDown = false, escT = 0;
+window.monolithEsc = (down) => {
+  if (down === escDown) return;
+  escDown = down; clearTimeout(escT);
+  if (!down || !vw) return;
+  for (const a of [0, 1]) send({ t: "k", a, c: KC.Escape, m: 0, r: 0 });
+  escT = setTimeout(() => document.exitPointerLock?.(), 5000);
+};
+addEventListener("blur", () => monolithEsc(false));
 function onKey(e, action) {
   if (!vw) return;
+  if (e.code === "Escape") { e.preventDefault(); return monolithEsc(action === 0); }
   if ((e.ctrlKey || e.metaKey) && e.code === "KeyV") return;   // let the browser raise a paste event (see below)
   const c = KC[e.code], us = usChar(e.code), printable = e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
   const sameAsUS = us === undefined || (e.shiftKey ? e.key.toLowerCase() : e.key) === us || e.key.toLowerCase() === us;

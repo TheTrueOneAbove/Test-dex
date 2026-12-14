@@ -404,6 +404,7 @@ class StreamProtocol(unittest.TestCase):
         stream.adb_run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
         opts = parse_opts({"serial": "R5", "mode": "desktop"})
         self.st = stream.Stream("adb", "server.jar", "R5", opts, self.out.append, self.closed.set)
+        self.st.awake_s = 0  # no keep-awake pings: these tests compare exact bytes
         self.phone = FakePhone(self.st)
         self.st.start()
 
@@ -645,6 +646,65 @@ class KeyboardOnly(unittest.TestCase):
             st._c.close()
             stream.adb_run = real
 
+    def _writer(self, awake=0):
+        """A Stream whose control socket is one end of a pair we drain only when we choose (a stalled Wi-Fi link)."""
+        st = stream.Stream("adb", "j", "R5", parse_opts({"serial": "R5", "mode": "keys"}), [].append, lambda: None)
+        a, b = socket.socketpair()
+        a.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, stream.CTL_SNDBUF)
+        b.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        st.ctl, st.alive, st.awake_s = a, True, awake
+        threading.Thread(target=st._write, daemon=True).start()
+        self.addCleanup(lambda: (setattr(st, "alive", False), a.close(), b.close()))
+        return st, b
+
+    @staticmethod
+    def _reports(data):  # -> [(hid_id, report bytes)] for every UHID_INPUT
+        out, i = [], 0
+        while i < len(data):
+            t, hid, n = struct.unpack(">BHH", data[i:i + 5])
+            if t == 12:  # UHID_CREATE: skip its name and descriptor
+                nl = data[i + 7]; dl = struct.unpack(">H", data[i + 8 + nl:i + 10 + nl])[0]
+                i += 10 + nl + dl
+                continue
+            out.append((hid, data[i + 5:i + 5 + n])); i += 5 + n
+        return out
+
+    def _drain(self, b, settle=0.3):
+        b.settimeout(settle)
+        data = bytearray()
+        try:
+            while d := b.recv(65536):
+                data += d
+        except socket.timeout:
+            pass
+        return bytes(data)
+
+    def test_slow_link_merges_moves_but_keeps_every_click_and_key(self):
+        st, b = self._writer()
+        for i in range(3000):  # the reader is stalled meanwhile: these pile up in the queue
+            st.handle({"t": "m", "x": 3, "y": -2, "b": 0})
+            if i == 1500:
+                st.handle({"t": "m", "x": 0, "y": 0, "b": 1}); st.handle({"t": "m", "x": 0, "y": 0, "b": 0})
+                st.handle({"t": "kb", "k": [4]}); st.handle({"t": "kb", "k": []})
+        reps = self._reports(self._drain(b))
+        mouse = [r for h, r in reps if h == stream.HID_MOUSE]
+        self.assertEqual(sum(struct.unpack("<b", r[1:2])[0] for r in mouse), 9000)   # no motion lost
+        self.assertEqual(sum(struct.unpack("<b", r[2:3])[0] for r in mouse), -6000)
+        self.assertLess(len(mouse), 1000)                                            # ...but far fewer reports
+        buttons = [r[0] for r in mouse]
+        self.assertEqual([x for i, x in enumerate(buttons) if not i or x != buttons[i - 1]], [0, 1, 0])  # the click
+        self.assertEqual([r[2] for h, r in reps if h == stream.HID_KB], [4, 0])     # the key tap: down, then up
+
+    def test_keep_awake_pings_only_after_input_and_never_creates_a_keyboard(self):
+        st, b = self._writer(awake=0.3)
+        self.assertEqual(self._drain(b, 0.2), b"")                                   # idle: nothing sent
+        st.handle({"t": "m", "x": 1, "y": 0, "b": 0})                                # mouse only
+        reps = self._reports(self._drain(b, 0.6))
+        self.assertGreater(len(reps), 3)                                             # pings followed the move...
+        self.assertEqual({h for h, _ in reps}, {stream.HID_MOUSE})                   # ...on the mouse, no keyboard
+        self.assertEqual(reps[-1][1], bytes(5))                                      # an unchanged, empty report
+        self.assertEqual(self._drain(b, 0.2), b"")                                   # and they stop again
+
     def test_wifi_pairing_input_is_checked_before_adb_runs(self):
         real = monolith.find_tool
         monolith.find_tool = lambda name: "adb"
@@ -756,6 +816,16 @@ class FindTool(unittest.TestCase):
             with mock.patch.object(monolith, "HERE", Path(d)), mock.patch("shutil.which", return_value=None):
                 self.assertEqual(Path(monolith.find_tool("scrcpy")).name, "scrcpy.exe")
                 self.assertEqual(Path(monolith.find_tool("adb")).name, "adb.exe")
+
+
+@unittest.skipUnless(__import__("shutil").which("node"), "needs node")
+class SpringStep(unittest.TestCase):
+    def test_negative_or_zero_dt_returns_instead_of_looping(self):
+        import re, subprocess
+        src = re.search(r"function spring\(.*?\n\}\n", Path(__file__).with_name("monolith.html").read_text(), re.S).group(0)
+        js = src + "const s = spring(0, 1, .35); s.target = 10; s.step(-.02); s.step(0); console.log(s.step(1).toFixed(2));"
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=5).stdout.strip()
+        self.assertEqual(out, "10.00")
 
 
 if __name__ == "__main__":

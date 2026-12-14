@@ -35,6 +35,11 @@ LAG_HOLD = 0.6     # ...for this long (a game loading, one slow encode, a USB hi
 LAG_COOLDOWN = 3.0 # at most one lag-triggered reset per this many seconds: every reset costs a big keyframe
 BACKLOG_S = 0.135  # this much video waiting for the viewer (8 frames at 60 fps) and we give up on it
 RESET_EVERY = 0.5  # seconds between keyframe requests while waiting for one
+AWAKE_S = 2.0      # after input, keep the phone's Wi-Fi out of power save this long (0 = off)...
+PING_S = 0.05      # ...by re-sending the unchanged mouse/keyboard state this often
+CTL_SNDBUF = 4096  # small: on a stalled link input waits in our queue, where moves merge, not in the kernel's
+LOWLAT_ON = "cmd wifi force-low-latency-mode enabled"
+LOWLAT_OFF = "cmd wifi force-low-latency-mode disabled"
 
 TUNING = "video_codec_options="  # encoder options (see server_args)
 CONFIG_WAIT = 10   # seconds to wait for the encoder's first output before carrying on without that proof
@@ -242,6 +247,9 @@ class Stream:
         self.refresh_pinned = False
         self.clip_seq = 0
         self.hids = set()  # virtual HID devices (mouse, gamepad) created on the phone so far
+        self.inq, self.in_cond = deque(), threading.Condition()  # input for the writer thread (see _write)
+        self.q_buttons, self.kb_state, self.last_input = 0, b"", 0.0
+        self.awake_s, self.lowlat = AWAKE_S, False
 
     # -- startup ------------------------------------------------------------------------------------------------
     def start(self):
@@ -299,11 +307,13 @@ class Stream:
             self.ctl = self._accept()
             self.ctl.settimeout(None)
             self.ctl.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            self.ctl.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, CTL_SNDBUF)
             name = bytes(recv_exact(self.ctl, 64)).split(b"\0")[0].decode(errors="replace")
             self.alive = True
             log.info("%s: keyboard & mouse connected (%s)", self.serial, name)
             self.send(json.dumps({"k": "hello", "name": name}))
-            threading.Thread(target=self._read_control, daemon=True).start()
+            for target in (self._read_control, self._write, self._low_latency):
+                threading.Thread(target=target, daemon=True).start()
             return
         # the server connects video first, then audio (only if asked for), then control
         self.video = self._accept()
@@ -314,6 +324,7 @@ class Stream:
                 continue
             s.settimeout(None)
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.ctl.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, CTL_SNDBUF)
         name = bytes(recv_exact(self.video, 64)).split(b"\0")[0].decode(errors="replace")
         if struct.unpack(">I", recv_exact(self.video, 4))[0] != H264:
             raise RuntimeError("The phone did not start an H.264 stream.")
@@ -321,7 +332,7 @@ class Stream:
         self.alive = True
         log.info("%s: streaming %s (%s, %s fps)", self.serial, name, self.opts["mode"], self.opts["fps"])
         self.send(json.dumps({"k": "hello", "name": name}))
-        for target in (self._read_video, self._pump, self._read_control, self._read_audio):
+        for target in (self._read_video, self._pump, self._read_control, self._read_audio, self._write):
             threading.Thread(target=target, daemon=True).start()
         if self.opts["mode"] == "mirror":
             self.screen_off = True
@@ -534,7 +545,7 @@ class Stream:
                 return  # needs the picture size, which comes with the first video packet
             if t == "kb":  # full keyboard state -> a real HID keyboard on the phone (works in DeX, games, any layout)
                 self._hid(HID_KB, KB_DESC, b"Monolith Keyboard")
-                self.ctl_send(uhid_input(HID_KB, kb_report(int(m.get("m", 0)), [int(k) for k in m.get("k", [])][:6])))
+                self._queue(uhid_input(HID_KB, kb_report(int(m.get("m", 0)), [int(k) for k in m.get("k", [])][:6])))
             elif t == "p":
                 self.ctl_send(touch(int(m["a"]), int(m["i"]), int(m["x"]), int(m["y"]), w, h,
                                     float(m.get("p", 1)), int(m.get("ab", 0)), int(m.get("b", 0))))
@@ -559,22 +570,82 @@ class Stream:
                 self.catch_up()
             elif t == "m":  # game mouse: relative motion from the browser's pointer lock -> a real Android mouse
                 self._hid(HID_MOUSE, MOUSE_DESC, b"Monolith Mouse")
-                for r in mouse_reports(int(m.get("b", 0)), int(m.get("x", 0)), int(m.get("y", 0)),
-                                       int(m.get("w", 0)), int(m.get("h", 0))):
-                    self.ctl_send(uhid_input(HID_MOUSE, r))
+                self._queue([int(m.get("b", 0)) & 0x1F, int(m.get("x", 0)), int(m.get("y", 0)),
+                             int(m.get("w", 0)), int(m.get("h", 0))])
             elif t == "g":  # gamepad state (Gamepad API) -> a virtual Xbox-style pad
                 self._hid(HID_PAD, PAD_DESC, b"Microsoft X-Box 360 Pad", 0x045E, 0x028E)
                 a = m["a"]
-                self.ctl_send(uhid_input(HID_PAD, pad_report(a[:4] + [0] * (4 - len(a[:4])), float(m.get("l", 0)),
-                                                             float(m.get("r", 0)), int(m.get("b", 0)))))
+                self._queue(("pad", uhid_input(HID_PAD, pad_report(a[:4] + [0] * (4 - len(a[:4])), float(m.get("l", 0)),
+                                                                   float(m.get("r", 0)), int(m.get("b", 0))))))
         except (KeyError, TypeError, ValueError):
             pass  # a malformed message from the page must never take the stream down
+
+    def _queue(self, item):
+        """Input for the writer. item: keyboard bytes, ("pad"|"raw", bytes) or [buttons, dx, dy, wheel, hpan].
+        While the link is slow, mouse moves with unchanged buttons merge (their sum is kept) and only the newest
+        gamepad state is kept. Keyboard states and button presses/releases never merge: every tap arrives, in order."""
+        with self.in_cond:
+            q, last = self.inq, self.inq[-1] if self.inq else None
+            if isinstance(item, list):
+                moving = item[0] == self.q_buttons  # a press or release stays its own report
+                self.q_buttons = item[0]
+                if moving and isinstance(last, list) and last[0] == item[0] and last[5]:
+                    last[1:5] = [a + b for a, b in zip(last[1:5], item[1:5])]
+                else:
+                    q.append(item + [moving])
+            elif isinstance(item, tuple) and item[0] == "pad" and isinstance(last, tuple) and last[0] == "pad":
+                q[-1] = item
+            else:
+                q.append(item)
+                if isinstance(item, bytes):
+                    self.kb_state = item
+            self.last_input = time.monotonic()
+            self.in_cond.notify()
+
+    def _write(self):
+        """Sends queued input in one write per batch, and keeps the phone's Wi-Fi awake for a moment after input."""
+        worst, since = 0.0, time.monotonic()
+        while self.alive:
+            with self.in_cond:
+                if not self.inq:
+                    self.in_cond.wait(PING_S)
+                items, self.inq = list(self.inq), deque()
+            now = time.monotonic()
+            if not items and now - self.last_input < self.awake_s:
+                # shortcut: phones doze their Wi-Fi between packets (+100-300 ms on the next key); an unchanged report
+                # keeps it awake without any effect on the phone. Replace with a real ping if Monolith Server gets one.
+                if HID_MOUSE in self.hids:
+                    items = [[self.q_buttons, 0, 0, 0, 0, True]]
+                elif self.kb_state:
+                    items = [self.kb_state]
+            if not items:
+                continue
+            data = b"".join(b"".join(uhid_input(HID_MOUSE, r) for r in mouse_reports(*i[:5])) if isinstance(i, list)
+                            else i[1] if isinstance(i, tuple) else i for i in items)
+            self.ctl_send(data)
+            worst = max(worst, time.monotonic() - now)
+            if now - since >= 60:
+                if worst > 0.03:
+                    log.info("%s: slowest input send in the last minute: %d ms (the Wi-Fi link was stalled)",
+                             self.serial, worst * 1000)
+                worst, since = 0.0, now
+
+    def _low_latency(self):
+        """Asks the phone's Wi-Fi for its low-latency mode (no power save) while keyboard and mouse are in use."""
+        try:
+            r = adb_run(self.adb, "-s", self.serial, "shell", LOWLAT_ON, timeout=8)
+            out = (r.stdout + r.stderr).strip()
+            self.lowlat = not r.returncode and not any(w in out for w in ("rror", "xception", "nknown"))
+            log.info("%s: Wi-Fi low-latency mode %s%s", self.serial, "on" if self.lowlat else "refused by the phone",
+                     "" if self.lowlat else f" ({out.splitlines()[-1][:120] if out else r.returncode})")
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
     def _hid(self, hid_id, desc, name, vendor=0, product=0):
         """Create the virtual device the first time it is used (a phone with none attached never sees it)."""
         if hid_id not in self.hids:
             self.hids.add(hid_id)
-            self.ctl_send(uhid_create(hid_id, desc, name, vendor, product))
+            self._queue(("raw", uhid_create(hid_id, desc, name, vendor, product)))  # queued: stays before its input
 
     # -- shutdown -----------------------------------------------------------------------------------------------
     def _ended(self, why):
@@ -595,6 +666,8 @@ class Stream:
             self.ctl_send(display_power(True))
         with self.cond:
             self.cond.notify_all()
+        with self.in_cond:
+            self.in_cond.notify_all()
         for s in (self.video, self.audio, self.ctl, self.listener):
             try:
                 s.close()
@@ -604,6 +677,12 @@ class Stream:
             self.refresh_pinned = False
             try:
                 adb_run(self.adb, "-s", self.serial, "shell", REFRESH_RESTORE, timeout=8)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        if self.lowlat:
+            self.lowlat = False
+            try:
+                adb_run(self.adb, "-s", self.serial, "shell", LOWLAT_OFF, timeout=5)
             except (OSError, subprocess.TimeoutExpired):
                 pass
         if self.proc and self.proc.poll() is None:

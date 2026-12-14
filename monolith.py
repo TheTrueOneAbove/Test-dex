@@ -683,6 +683,10 @@ def smoke(win, out):
                               "+ typeof MediaStreamTrackProcessor + '|' + !!document.getElementById('icons')")
     except Exception as e:  # report, don't hang
         res = f"error: {e}"
+    native.EscHook.set(win)  # the Esc hook must install on real Windows (its log lines show in CI)
+    time.sleep(1)
+    res = f"{res}|{native.EscHook._tid is not None and native.EscHook._tid > 0}"
+    native.EscHook.set(None)
     Path(out).write_text(str(res), encoding="utf-8")
     log.info("smoke test: %s", res)
     win.destroy()

@@ -98,7 +98,8 @@ and publishes it as the latest release.
 ## Games: mouse and gamepad
 
 - **Game mouse** (mouse button in the bottom bar): the cursor is captured and the phone sees a real Android mouse
-  (raw relative motion, buttons, wheel), which launchers like Zalith/Pojav need. Esc releases the cursor; click to take it back.
+  (raw relative motion, buttons, wheel), which launchers like Zalith/Pojav need. Esc goes to the game (one tap per press,
+  so Minecraft's menu works); to get the cursor back, **hold Esc for 5 seconds or press the Windows key**. Click to take it back.
   WASD and the rest of the keyboard work as before. In Desktop mode Android may attach a virtual mouse to the phone's own
   screen rather than the Desktop display; if the cursor doesn't reach the game there, use Mirror mode.
 - **Gamepad**: plug in a PS5/Xbox pad and a gamepad button appears in the bar. It shows up on the phone as an Xbox 360-style pad.
@@ -114,8 +115,12 @@ and a capture card.
 - **Low delay:** each frame is drawn the moment the card delivers it (no video-player queue, only the newest frame kept),
   and mouse motion is sent every 4 ms instead of once per screen refresh.
 - **Keyboard & mouse:** the viewer sends this PC's keyboard and mouse to the phone as a real HID keyboard and mouse, so
-  DeX shows its own cursor and the phone's keyboard layout applies. Click the picture to hand over the mouse, Esc to get it
-  back; in full screen, Win and Alt+Tab go to DeX too (hold Esc to leave). It needs adb: a USB cable to the PC, or, with
+  DeX shows its own cursor and the phone's keyboard layout applies. Click the picture to hand over the mouse. Esc goes to
+  the phone; hold Esc for 5 seconds or press the Windows key to get the mouse back (in a plain browser instead of the
+  Monolith window, the browser's own hold-Esc of about 2 s applies). The Win key is not sent to the phone.
+  Pick **Keyboard only** if the mouse is plugged into the phone's hub, or **Mouse only** if the keyboard is: the other
+  device is then never created on the phone, so the one in the hub keeps working. Input is batched and merged on slow
+  Wi-Fi (stale mouse motion is combined instead of replayed). It needs adb: a USB cable to the PC, or, with
   only the hub on the phone, wireless debugging: pair once in the Capture tab (Developer options → Wireless debugging →
   Pair device with pairing code), then connect.
 

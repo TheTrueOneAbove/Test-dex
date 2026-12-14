@@ -149,6 +149,18 @@ Android's own desktop windowing over USB (the developer settings *force desktop 
 activities*); restart the phone afterwards. No app has to be installed. It's most complete on Pixel 8 and newer with
 Android 16; older Android versions give resizable windows with a simpler home screen.
 
+## Themes
+
+Appearance → *Theme* switches every Monolith window (panel, stream viewer, capture viewer) at once, live:
+
+- **Slate** (default): deep blue-grey surfaces.
+- **True black**: pure black, for OLED screens.
+- **Graphite glass**: frosted sidebar and cards over soft light. While a stream is open, and when Windows asks for
+  less transparency, it turns solid so the GPU goes to the stream.
+
+The accent color picker works with all three. Text is Inter, bundled with the app (no internet needed). Motion is
+short and calm, and Windows' *Animation effects* off (reduced motion) removes it entirely.
+
 ## App icon and desktop shortcut
 
 Appearance → *App icon* has 10 designs: Blue, Midnight, Graphite, Aurora, Mint, Sunset, Crimson, Gold, Glass and DeX.

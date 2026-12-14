@@ -337,6 +337,36 @@ class SavedDevices(unittest.TestCase):
 
 
 
+class Look(unittest.TestCase):
+    """Themes, font and stylesheet: served by Monolith itself (the app works offline)."""
+
+    def test_theme_and_font_are_served(self):
+        import monolith
+        from http.server import ThreadingHTTPServer
+        from urllib.request import urlopen
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), monolith.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{srv.server_port}"
+            with urlopen(base + "/theme.css") as r:
+                css = r.read().decode()
+                self.assertTrue(r.headers["Content-Type"].startswith("text/css"))
+            for theme in ("slate", "black", "glass"):
+                self.assertIn(f'[data-theme="{theme}"]', css)
+            with urlopen(base + "/fonts/InterVariable.woff2") as r:
+                self.assertEqual(r.headers["Content-Type"], "font/woff2")
+                self.assertEqual(r.read(4), b"wOF2")
+        finally:
+            srv.shutdown()
+
+    def test_every_window_applies_the_saved_theme_before_painting(self):
+        import monolith
+        for page in (monolith.PAGE, monolith.VIEW, monolith.CAPTURE):
+            head = page.decode().split("<body", 1)[0]
+            self.assertIn('href="/theme.css"', head)
+            self.assertIn('localStorage.getItem("theme")', head)
+
+
 class AppIcon(unittest.TestCase):
     def setUp(self):
         import tempfile

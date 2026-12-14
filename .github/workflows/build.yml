@@ -51,7 +51,7 @@ jobs:
         run: |
           pip install pyinstaller==6.22.3 pywebview==6.2.1
           # pywebview gives Monolith its own window (WebView2, built into Windows) instead of a browser window
-          pyinstaller --noconfirm --onedir --windowed --name Monolith --icon icon.ico --collect-all webview --add-data "monolith.html;." --add-data "view.html;." --add-data "capture.html;." --add-data "icons;icons" monolith.py
+          pyinstaller --noconfirm --onedir --windowed --name Monolith --icon icon.ico --collect-all webview --add-data "monolith.html;." --add-data "view.html;." --add-data "capture.html;." --add-data "theme.css;." --add-data "fonts;fonts" --add-data "icons;icons" monolith.py
           "1.0.${{ github.run_number }}" | Out-File -Encoding ascii -NoNewline dist/Monolith/version.txt
 
       - name: Bundle adb and the phone-side server (from official scrcpy)

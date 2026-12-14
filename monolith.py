@@ -34,6 +34,8 @@ ASSETS = Path(getattr(sys, "_MEIPASS", HERE))
 PAGE = (ASSETS / "monolith.html").read_bytes()  # read once, not per request
 VIEW = (ASSETS / "view.html").read_bytes()
 CAPTURE = (ASSETS / "capture.html").read_bytes()
+THEME = (ASSETS / "theme.css").read_bytes()  # tokens + the three themes, shared by every page
+FONT = ASSETS / "fonts" / "InterVariable.woff2"
 ICONS_DIR = ASSETS / "icons"
 ICONS = json.loads((ICONS_DIR / "icons.json").read_text())  # [[id, name]]: the 10 app icon designs
 ICON_IDS = {k for k, _ in ICONS}
@@ -47,6 +49,11 @@ BITRATES = {"auto", "8", "16", "24", "40"}  # Mbps
 PACKAGE = re.compile(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$")
 SEP = "@@MONOLITH@@"
 BATTERY_STATUS = {"2": "Charging", "3": "Discharging", "4": "Not charging", "5": "Full"}
+
+
+def app_version():
+    ver = Path(sys.executable).with_name("version.txt")
+    return ver.read_text().strip() if FROZEN and ver.exists() else "dev"
 
 
 def phone_servers():
@@ -194,6 +201,7 @@ class Hub:
     def snapshot(self):
         with self.cond:
             return {"version": self.version, "server": bool(phone_servers()), "adb": bool(find_tool("adb")),
+                    "app": app_version(), "phone_servers": [Path(p).name for p, _ in phone_servers()],
                     "devices": [{"serial": s, **d} for s, d in self.devices.items()],
                     "specs": dict(self.specs),
                     "sessions": {s: {"running": s in self.streams, "error": self.errors.get(s, "")}
@@ -302,6 +310,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, PAGE, "text/html; charset=utf-8")
         elif url.path == "/view":
             self.send(200, VIEW, "text/html; charset=utf-8")
+        elif url.path == "/theme.css":
+            self.send(200, THEME, "text/css; charset=utf-8")
+        elif url.path == "/fonts/InterVariable.woff2":
+            self.send(200, FONT.read_bytes(), "font/woff2")
         elif url.path in ("/icon.png", "/favicon.ico"):
             self.send(200, (ICONS_DIR / f"{current_icon()}.png").read_bytes(), "image/png")
         elif re.fullmatch(r"/icons/(\w+)\.png", url.path) and url.path[7:-4] in ICON_IDS:
@@ -678,8 +690,7 @@ def smoke(win, out):
 
 def main():
     applog.setup(LOG_DIR)
-    ver = Path(sys.executable).with_name("version.txt")
-    log.info("Monolith %s starting (%s, Python %s, %s)", ver.read_text().strip() if FROZEN and ver.exists() else "dev",
+    log.info("Monolith %s starting (%s, Python %s, %s)", app_version(),
              sys.platform, sys.version.split()[0], "packaged" if FROZEN else "source")
     smoke_out = sys.argv[sys.argv.index("--smoke") + 1] if "--smoke" in sys.argv else None
     try:  # a fixed port keeps the pages' saved settings (accent color) between launches; any free port if it's taken

@@ -34,7 +34,7 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   #hint { position: fixed; left: 50%; bottom: 2.2rem; transform: translateX(-50%); padding: .55rem 1rem; border-radius: 999px; background: rgba(14,16,22,.88);
           box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent) inset; color: var(--warn); font-size: var(--fs-sm); }
   #tap { position: fixed; inset: 0; margin: auto; width: 12rem; height: 3rem; border-radius: var(--r-lg); background: var(--accent); color: var(--on-accent); font-weight: 600; }
-  #tap:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); }
+  #tap:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
   [hidden] { display: none !important; }
   #hud { position: fixed; left: var(--s3); bottom: .6rem; font: var(--fs-xs) var(--mono); color: #d6dbe4; font-variant-numeric: tabular-nums; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; } }

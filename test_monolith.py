@@ -824,7 +824,8 @@ class SpringStep(unittest.TestCase):
         import re, subprocess
         src = re.search(r"function spring\(.*?\n\}\n", Path(__file__).with_name("monolith.html").read_text(), re.S).group(0)
         js = src + "const s = spring(0, 1, .35); s.target = 10; s.step(-.02); s.step(0); console.log(s.step(1).toFixed(2));"
-        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=5).stdout.strip()
+        # stdin, not -e: a multi-line -e argument is fragile on Windows; 30 s covers a cold node start on CI
+        out = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, timeout=30).stdout.strip()
         self.assertEqual(out, "10.00")
 
 

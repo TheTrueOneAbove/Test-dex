@@ -10,7 +10,9 @@ import shutil
 import subprocess
 import sys
 import threading
+import tempfile
 import time
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -320,6 +322,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, (ICONS_DIR / f"{url.path[7:-4]}.png").read_bytes(), "image/png")
         elif url.path == "/api/app":
             self.send(200, app_state())
+        elif url.path == "/api/update":
+            self.send(200, update_check())
         elif url.path == "/api/logs":
             after = parse_qs(url.query).get("after", ["0"])[0]
             self.send(200, {"lines": applog.since(int(after) if after.isdigit() else 0), "folder": str(LOG_DIR)})
@@ -445,6 +449,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, adb_wifi(body))
             if self.path == "/api/app":
                 return self.send(200, app_action(body))
+            if self.path == "/api/update":
+                return self.send(200, update_install())
             if self.path == "/api/devices":
                 return self.send(200, devices_action(body))
             if self.path == "/api/lsfg":
@@ -639,6 +645,48 @@ def first_run():
             flag.write_text("1")
         except (ValueError, OSError, subprocess.TimeoutExpired):
             pass
+
+
+RELEASES = "https://api.github.com/repos/TheTrueOneAbove/Test-dex/releases/latest"
+UPDATE = {}  # checked once per run: GitHub allows 60 unauthenticated calls an hour
+
+
+def newer_build(current, tag):
+    """The release's build number if it is newer than ours ("1.0.36" vs "build-37"), else None. Source runs never update."""
+    m, t = re.fullmatch(r"\d+\.\d+\.(\d+)", current or ""), re.fullmatch(r"build-(\d+)", tag or "")
+    return int(t[1]) if m and t and int(t[1]) > int(m[1]) else None
+
+
+def update_check():
+    if not UPDATE:
+        try:
+            req = urllib.request.Request(RELEASES, headers={"User-Agent": "Monolith", "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                rel = json.load(r)
+            setup = next((a["browser_download_url"] for a in rel.get("assets", []) if a["name"] == "Monolith-Setup.exe"), None)
+            build = newer_build(app_version(), rel.get("tag_name"))
+            UPDATE.update(available=bool(build and setup), build=build, url=setup, page=rel.get("html_url"))
+            log.info("update check: latest %s, running %s", rel.get("tag_name"), app_version())
+        except (OSError, ValueError, KeyError) as e:  # offline or rate-limited: just no banner, ask again next launch
+            log.info("update check failed: %s", e)
+            return {"available": False}
+    return UPDATE
+
+
+def update_install():
+    """Download the new installer, start it, and quit so it can replace our files. Its last page offers to reopen Monolith."""
+    info = update_check()
+    if not info.get("available") or sys.platform != "win32" or not info["url"].startswith("https://github.com/"):
+        raise ValueError("No update to install here.")
+    dest = Path(tempfile.gettempdir()) / f"Monolith-Setup-{info['build']}.exe"
+    req = urllib.request.Request(info["url"], headers={"User-Agent": "Monolith"})
+    with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+        shutil.copyfileobj(r, f)
+    log.info("update: starting %s", dest)
+    subprocess.Popen([str(dest)], close_fds=True)
+    # quit after this reply is sent; streams stop first so scrcpy/adb let go of our files
+    threading.Timer(1.0, lambda: (HUB.shutdown(), applog.stop(), os._exit(0))).start()
+    return {"ok": True}
 
 
 def quit_when_idle(server):

@@ -125,6 +125,14 @@ and a capture card.
   only the hub on the phone, wireless debugging: pair once in the Capture tab (Developer options → Wireless debugging →
   Pair device with pairing code), then connect.
 
+### On a PC that can't run Monolith (school, work)
+
+Open **https://thetrueoneabove.github.io/Test-dex/** in Chrome or Edge. It's the same capture-card viewer as a web page,
+so nothing is downloaded or installed and Windows never shows "Windows protected your PC". Allow the camera when the
+browser asks (the capture card counts as a camera). It shows the picture and plays the sound only: plug the keyboard and
+mouse into the phone's USB hub. A managed PC can still block the camera, USB video devices or the site by policy; stick to
+what your school or work allows.
+
 ## Frame generation (your own Lossless Scaling)
 
 The **Frame gen** tab launches the Lossless Scaling you bought (found through Steam, or paste the path to

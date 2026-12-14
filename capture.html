@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Monolith · Capture card</title>
-<link rel="icon" href="/icon.png">
+<link rel="icon" href="icon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/theme.css">
-<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "slate";
+<link rel="stylesheet" href="theme.css">
+<script>// the website copy (GitHub Pages, for PCs that can't run Monolith.exe): video only, nothing to talk to
+const STANDALONE = !/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+document.documentElement.dataset.theme = localStorage.getItem("theme") || "slate";
 if (localStorage.getItem("accent")) document.documentElement.style.setProperty("--accent", localStorage.getItem("accent"));
 addEventListener("storage", (e) => { if (e.key === "theme") document.documentElement.dataset.theme = e.newValue || "slate";
   if (e.key === "accent" && e.newValue) document.documentElement.style.setProperty("--accent", e.newValue); });</script>
@@ -57,8 +59,8 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
 <button id="tap" hidden>Click to start</button>
 <script>
 // errors in this page go to Monolith's log (the app has no console to show them)
-addEventListener("error", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.message} (${e.filename?.split("/").pop()}:${e.lineno})` })], { type: "application/json" })));
-addEventListener("unhandledrejection", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.reason?.message || e.reason}` })], { type: "application/json" })));
+if (!STANDALONE) addEventListener("error", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.message} (${e.filename?.split("/").pop()}:${e.lineno})` })], { type: "application/json" })));
+if (!STANDALONE) addEventListener("unhandledrejection", (e) => navigator.sendBeacon?.("/api/log", new Blob([JSON.stringify({ text: `${location.pathname}: ${e.reason?.message || e.reason}` })], { type: "application/json" })));
 </script>
 <script>
 const $ = (id) => document.getElementById(id), v = $("v");
@@ -284,5 +286,6 @@ async function phones() {
     else if (!pick && wantPhone && !list.length) kbStatus("Phone not found: connect it by USB or pair it over Wi-Fi in Monolith");
   } catch { /* Monolith is restarting */ }
 }
-phones(); setInterval(phones, 3000);
+if (STANDALONE) ["phone", "input", "kb"].forEach((id) => { $(id).hidden = true; });   // keyboard + mouse plug into the phone's hub
+else { phones(); setInterval(phones, 3000); }
 </script></body></html>

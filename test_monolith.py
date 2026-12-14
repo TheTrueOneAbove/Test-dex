@@ -363,7 +363,7 @@ class Look(unittest.TestCase):
         import monolith
         for page in (monolith.PAGE, monolith.VIEW, monolith.CAPTURE):
             head = page.decode().split("<body", 1)[0]
-            self.assertIn('href="/theme.css"', head)
+            self.assertRegex(head, r'href="/?theme\.css"')   # capture.html is relative: it is also the website copy
             self.assertIn('localStorage.getItem("theme")', head)
 
 

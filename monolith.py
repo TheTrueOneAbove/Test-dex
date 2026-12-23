@@ -329,6 +329,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, {"lines": applog.since(int(after) if after.isdigit() else 0), "folder": str(LOG_DIR)})
         elif url.path == "/capture":
             self.send(200, CAPTURE, "text/html; charset=utf-8")
+        elif url.path == "/api/capmodes":
+            self.send(200, {"modes": capture_modes(parse_qs(url.query).get("name", [""])[0])})
         elif url.path == "/ws":
             self.serve_stream(parse_qs(url.query))
         elif url.path == "/api/devices":
@@ -645,6 +647,42 @@ def first_run():
             flag.write_text("1")
         except (ValueError, OSError, subprocess.TimeoutExpired):
             pass
+
+
+# Capture-card modes. Chromium picks NV12/YUY2 over MJPEG only at the same size and fps, and a page can't ask for a
+# pixel format, so ffmpeg tells us which modes the card sends uncompressed and the page asks for one of those exactly.
+UNCOMPRESSED = {"nv12": "NV12", "yuyv422": "YUY2", "uyvy422": "UYVY"}
+CAPMODES = {}
+
+
+def parse_modes(text):
+    """`ffmpeg -f dshow -list_options true` output -> [{w, h, fps, fmt}], one per size+fps, uncompressed wins."""
+    best = {}
+    for kind, w, h, fps in re.findall(r"(pixel_format=\w+|vcodec=mjpeg)\s+min s=\S+ fps=\S+ max s=(\d+)x(\d+) fps=([\d.]+)", text):
+        fmt = "MJPEG" if kind == "vcodec=mjpeg" else UNCOMPRESSED.get(kind.split("=")[1])
+        key = (int(w), int(h), round(float(fps), 2))
+        if fmt and (key not in best or best[key] == "MJPEG"):
+            best[key] = fmt
+    return [{"w": w, "h": h, "fps": fps, "fmt": f} for (w, h, fps), f in sorted(best.items(), reverse=True)]
+
+
+def capture_modes(label):
+    # Chrome labels a card "Name (vid:pid)"; DirectShow knows it as "Name". ':' would split ffmpeg's device spec.
+    # shortcut: two cards with the same name both read as the first; use ffmpeg's @device_pnp_ path if that comes up.
+    name = re.sub(r"\s*\([0-9a-fA-F]{4}:[0-9a-fA-F]{4}\)$", "", label or "").strip()
+    ffmpeg = find_tool("ffmpeg")
+    if not name or ":" in name or sys.platform != "win32" or not ffmpeg:
+        return []
+    if name not in CAPMODES:
+        try:
+            r = subprocess.run([ffmpeg, "-hide_banner", "-f", "dshow", "-list_options", "true", "-i", f"video={name}"],
+                               capture_output=True, text=True, errors="replace", timeout=10, creationflags=NO_WINDOW)
+            CAPMODES[name] = parse_modes(r.stderr)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log.warning("capture modes for %s: %s", name, e)
+            return []
+        log.info("capture modes for %s: %s", name, CAPMODES[name])
+    return CAPMODES[name]
 
 
 RELEASES = "https://api.github.com/repos/TheTrueOneAbove/Test-dex/releases/latest"

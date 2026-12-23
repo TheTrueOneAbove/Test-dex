@@ -113,6 +113,10 @@ and a capture card.
 
 - **Resolution:** pick it in the viewer's top bar (4K 30 to 720p 120, whatever the card supports). Set DeX's external
   screen to the same resolution on the phone for the sharpest picture.
+- **Uncompressed video:** the app asks the card (via the bundled ffmpeg) which modes it sends as NV12/YUY2 and lists
+  them with their format; *Auto* picks the biggest uncompressed mode at 50+ fps (else 30+), and the bottom corner shows
+  the format in use. A USB 2.0 card can't fit uncompressed 1080p 60 through the cable, so it gets MJPEG there; a USB 3
+  card (blue port) gives uncompressed 1080p 60. The website copy can't ask, and lets the browser choose.
 - **Low delay:** each frame is drawn the moment the card delivers it (no video-player queue, only the newest frame kept),
   and mouse motion is sent every 4 ms instead of once per screen refresh.
 - **Keyboard & mouse:** the viewer sends this PC's keyboard and mouse to the phone as a real HID keyboard and mouse, so

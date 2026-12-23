@@ -12,6 +12,9 @@ env:
   SCRCPY: scrcpy-win64-v5.0.1
   # SHA-256 published in scrcpy's doc/windows.md
   SCRCPY_SHA256: b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a5
+  FFMPEG_VER: 7.1.1
+  # SHA-256 of Gyan's ffmpeg-7.1.1-essentials_build.zip (GitHub mirror of gyan.dev), checked when pinned
+  FFMPEG_SHA256: 04861d3339c5ebe38b56c19a15cf2c0cc97f5de4fa8910e4d47e5e6404e4a2d4
 
 jobs:
   server:  # Monolith Server: scrcpy-server built from source with Monolith's patches
@@ -69,6 +72,19 @@ jobs:
                       z.extract(name, "dist/Monolith")
           PY
           cp README.md dist/Monolith/
+
+      - name: Bundle ffmpeg.exe (reads which capture-card modes are uncompressed)
+        shell: bash
+        run: |
+          curl -fsSL -o ffmpeg.zip "https://github.com/GyanD/codexffmpeg/releases/download/$FFMPEG_VER/ffmpeg-$FFMPEG_VER-essentials_build.zip"
+          echo "$FFMPEG_SHA256  ffmpeg.zip" | sha256sum -c -
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("ffmpeg.zip") as z:
+              for name, out in (("bin/ffmpeg.exe", "ffmpeg.exe"), ("LICENSE", "ffmpeg-LICENSE.txt")):
+                  src = next(n for n in z.namelist() if n.endswith("/" + name))
+                  open(f"dist/Monolith/{out}", "wb").write(z.read(src))
+          PY
 
       - uses: actions/download-artifact@v4
         with:

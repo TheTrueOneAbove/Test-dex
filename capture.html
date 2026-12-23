@@ -92,16 +92,38 @@ async function permission() {   // labels and group ids only appear after permis
   catch { (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks().forEach((t) => t.stop()); }
 }
 
-let frames = 0, slow = 0, shown = "";
+let frames = 0, slow = 0, shown = "", tag = "";
+// In the app, Monolith asks ffmpeg which modes the card sends uncompressed (NV12/YUY2). Chromium only prefers those over
+// MJPEG at the same size and fps, so we ask for such a mode exactly. The website can't know, and keeps the fixed menu.
+const MENU = $("res").innerHTML, saved = () => localStorage.getItem("capRes") || "auto";
+let modes = [];
+async function cardModes(cam) {
+  if (STANDALONE) return [];
+  try { return (await (await fetch(`/api/capmodes?name=${encodeURIComponent(cam.label)}`)).json()).modes || []; } catch { return []; }
+}
+function fillRes() {
+  if (!modes.length) $("res").innerHTML = MENU;
+  else $("res").replaceChildren(Object.assign(document.createElement("option"), { value: "auto", textContent: "Auto (best uncompressed)" }),
+    ...modes.map((m) => Object.assign(document.createElement("option"), { value: `${m.w}x${m.h}@${m.fps}`, textContent: `${m.h}p ${Math.round(m.fps)} · ${m.fmt}` })));
+  $("res").value = saved(); if (!$("res").value) $("res").value = "auto";
+}
+// Auto: the biggest uncompressed mode that is smooth (50+ fps, else 30+). A USB 2.0 card often has none at 1080p60:
+// then it stays on 1080p 60, which such a card only sends as MJPEG.
+const autoMode = () => [50, 30].map((min) => modes.find((m) => m.fmt !== "MJPEG" && m.fps >= min - 1)).find(Boolean);
 async function open(cam, mics) {
   const mine = ++gen;
   stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
-  const [w, h, fps] = (($("res").value === "auto" ? "" : $("res").value) || "1920x1080@60").split(/[x@]/).map(Number);
-  const video = { deviceId: { exact: cam.deviceId }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps } };
+  modes = await cardModes(cam); fillRes();
+  const am = $("res").value === "auto" && autoMode();
+  const [w, h, fps] = (am ? `${am.w}x${am.h}@${am.fps}` : ($("res").value === "auto" ? "" : $("res").value) || "1920x1080@60").split(/[x@]/).map(Number);
+  const loose = { deviceId: { exact: cam.deviceId }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps } };
+  // exact size + capped fps lands Chromium's picker on the uncompressed variant (it sorts size, fps, then format)
+  const exact = modes.length && { ...loose, width: { exact: w }, height: { exact: h }, frameRate: { ideal: fps, max: fps + 0.5 } };
   const mic = audioFor(cam, mics);
   const off = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-  try { stream = await navigator.mediaDevices.getUserMedia({ video, ...(mic ? { audio: { deviceId: { exact: mic.deviceId }, ...off } } : {}) }); }
-  catch (e) { if (!mic) throw e; stream = await navigator.mediaDevices.getUserMedia({ video }); }
+  const ask = (video) => navigator.mediaDevices.getUserMedia({ video, ...(mic ? { audio: { deviceId: { exact: mic.deviceId }, ...off } } : {}) })
+    .catch((e) => { if (!mic || e.name === "OverconstrainedError") throw e; return navigator.mediaDevices.getUserMedia({ video }); });
+  try { stream = await ask(exact || loose); } catch (e) { if (!exact || e.name !== "OverconstrainedError") throw e; stream = await ask(loose); }
   if (mine !== gen) return stream.getTracks().forEach((t) => t.stop());
   openId = cam.deviceId; localStorage.setItem("capCard", cam.deviceId); $("dev").value = cam.deviceId;
   stream.getVideoTracks()[0].onended = () => reopen();   // unplugged or taken by another app
@@ -110,7 +132,8 @@ async function open(cam, mics) {
   const sound = stream.getAudioTracks().length;
   v.srcObject = lowLatency ? (sound ? new MediaStream(stream.getAudioTracks()) : null) : stream; v.muted = !sound; say("");
   if (v.srcObject) { try { await v.play(); $("tap").hidden = true; } catch { $("tap").hidden = false; } }   // nothing to play: no wait
-  const s = stream.getVideoTracks()[0].getSettings(); shown = `${s.width}×${s.height}`; frames = 0; slow = 0; hud(); $("hint").hidden = true;
+  const s = stream.getVideoTracks()[0].getSettings(), fmt = modes.find((m) => m.w === s.width && m.h === s.height && Math.abs(m.fps - s.frameRate) < 1)?.fmt;
+  shown = `${s.width}×${s.height}`; tag = fmt ? ` · ${fmt}` : ""; frames = 0; slow = 0; hud(); $("hint").hidden = true;
 }
 // Fast path: each frame is drawn the moment the card delivers it, on a desynchronized canvas (no <video> pipeline,
 // no compositor queue), and only the newest frame is ever kept (maxBufferSize 1). Saves about a frame of delay.
@@ -130,7 +153,7 @@ function render(track) {
   })();
   return true;
 }
-function hud(fps) { $("hud").textContent = `${shown}${fps ? ` @ ${fps} fps` : ""}${stream?.getAudioTracks().length ? " · audio" : " · no audio"}`; }
+function hud(fps) { $("hud").textContent = `${shown}${fps ? ` @ ${fps} fps` : ""}${tag}${stream?.getAudioTracks().length ? " · audio" : " · no audio"}`; }
 
 // measured frame rate (what the card really delivers), not the one we asked for
 setInterval(() => {
@@ -153,7 +176,7 @@ async function reopen() {
 (async () => { try { await permission(); } catch (e) { return say("Can't open the capture card", e.name === "NotAllowedError" ? "Allow camera access for this window." : String(e.message || e)); } reopen(); })();
 $("dev").onchange = async (e) => { localStorage.setItem("capCard", e.target.value); const { cams, mics } = await devices(); const c = cams.find((d) => d.deviceId === e.target.value); c && open(c, mics).catch((x) => say("Can't open that device", String(x.message || x))); };
 navigator.mediaDevices?.addEventListener("devicechange", () => setTimeout(reopen, 400));
-$("res").value = localStorage.getItem("capRes") || "auto";
+$("res").value = saved();
 $("res").onchange = async (e) => { localStorage.setItem("capRes", e.target.value); const { cams, mics } = await devices(); const c = cams.find((d) => d.deviceId === openId) || cams[0];
   c && open(c, mics).catch((x) => say("The card can't do that resolution", String(x.message || x))); };
 $("tap").onclick = () => v.play().then(() => $("tap").hidden = true);

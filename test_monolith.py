@@ -838,5 +838,31 @@ class SpringStep(unittest.TestCase):
         self.assertEqual(out, "10.00")
 
 
+DSHOW = """[dshow @ 0000020e] DirectShow video device options (from video devices)
+[dshow @ 0000020e]  Pin "Capture" (alternative pin name "0")
+[dshow @ 0000020e]   vcodec=mjpeg  min s=1920x1080 fps=5 max s=1920x1080 fps=60.0002
+[dshow @ 0000020e]   vcodec=mjpeg  min s=1920x1080 fps=5 max s=1920x1080 fps=60.0002 (tv, bt470bg/bt709/unknown, center)
+[dshow @ 0000020e]   pixel_format=yuyv422  min s=1920x1080 fps=5 max s=1920x1080 fps=5
+[dshow @ 0000020e]   vcodec=mjpeg  min s=1280x720 fps=10 max s=1280x720 fps=59.9402
+[dshow @ 0000020e]   pixel_format=nv12  min s=1280x720 fps=10 max s=1280x720 fps=59.9402
+[dshow @ 0000020e]   pixel_format=bgr24  min s=640x480 fps=30 max s=640x480 fps=30
+video=X: Immediate exit requested
+"""
+
+
+class CaptureModes(unittest.TestCase):
+    def test_uncompressed_wins_same_mode(self):
+        self.assertEqual(monolith.parse_modes(DSHOW), [
+            {"w": 1920, "h": 1080, "fps": 60.0, "fmt": "MJPEG"},
+            {"w": 1920, "h": 1080, "fps": 5.0, "fmt": "YUY2"},
+            {"w": 1280, "h": 720, "fps": 59.94, "fmt": "NV12"},
+        ])
+
+    def test_nothing_without_windows_or_ffmpeg(self):
+        self.assertEqual(monolith.parse_modes("no devices"), [])
+        with mock.patch.object(monolith.sys, "platform", "linux"):
+            self.assertEqual(monolith.capture_modes("USB3.0 Capture (534d:2109)"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -54,14 +54,14 @@ function materials(colors) {
   const mats = {
     frame: new MeshStandardMaterial({ color: frame, metalness: 1, roughness: colors.titanium ? .26 : .14 }),
     // frosted (or gloss) glass with no clearcoat: one soft lobe, so the rim lights lay a broad sheen, and it's cheaper
-    back: new MeshPhysicalMaterial({ color: back, metalness: 0, roughness: colors.matte ? .42 : .22, specularIntensity: .7 }),
+    back: new MeshPhysicalMaterial({ color: back, metalness: 0, roughness: colors.matte ? .42 : .22, ior: 1.9, specularIntensity: 1 }),
     // the front: an off OLED (deep, glossy) inside a bezel band that's a touch lighter and less glossy
     screen: new MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: .05, specularIntensity: .9 }),
     bezel: new MeshPhysicalMaterial({ color: 0x17181c, metalness: 0, roughness: .3, specularIntensity: .7 }),
     blackGlass: new MeshPhysicalMaterial({ color: 0x050506, metalness: 0, roughness: .12, clearcoat: 1, clearcoatRoughness: .04 }),
     black: new MeshStandardMaterial({ color: 0x010101, roughness: .9 }),
     ring: new MeshPhysicalMaterial({ color: colors.ring ? metalColor(colors.ring) : C(0xc9ccd1), metalness: 1, roughness: .16 }),
-    darkRing: new MeshPhysicalMaterial({ color: C(0x2a2b2f), metalness: 1, roughness: .25 }),
+    darkRing: new MeshPhysicalMaterial({ color: C(0x45474d), metalness: 1, roughness: .25 }),
     lensGlass: new MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: .03, transparent: true, opacity: .45, depthWrite: false }),
     element: new MeshPhysicalMaterial({ color: 0x0a0d16, metalness: .4, roughness: .1, iridescence: .55, iridescenceIOR: 1.5, iridescenceThicknessMinimum: 240, iridescenceThicknessMaximum: 380 }),
     flash: new MeshPhysicalMaterial({ color: 0xf3e9c8, roughness: .45, emissive: 0x2a2416 }),
@@ -234,16 +234,13 @@ function studio(renderer) {
   env.add(new Mesh(new BoxGeometry(40, 30, 40), new MeshBasicMaterial({ color: new Color(.018, .019, .021), side: BackSide })));
   const panel = (w, h, k, x, y, z, ry = 0, rx = 0) => { const p = new Mesh(new PlaneGeometry(w, h), lit(k)); p.position.set(x, y, z); p.rotation.set(rx, ry, 0); env.add(p); };
   panel(16, 12, 2.4, 0, 14.5, 2, 0, Math.PI / 2);            // overhead softbox
-  panel(2, 22, 6, -12, 2, 4, Math.PI / 2.4);                 // key strip, front left
-  panel(3, 22, 3.5, 12, 2, -6, -Math.PI / 1.7);                // rim strip, back right
-  panel(2.4, 22, 5, 12, 2, 7, -Math.PI / 2.6);               // fill strip, front right
-  panel(3, 22, 3.5, -12, 2, -8, Math.PI / 1.6);                // rim strip, back left
+  panel(2, 12, 6, -12, 2, 4, Math.PI / 2.4);                 // key strip, front left
+  panel(3, 12, 3.5, 12, 2, -6, -Math.PI / 1.7);                // rim strip, back right
+  panel(2.4, 12, 5, 12, 2, 7, -Math.PI / 2.6);               // fill strip, front right
+  panel(3, 12, 3.5, -12, 2, -8, Math.PI / 1.6);                // rim strip, back left
   panel(24, 30, .45, 0, 3, 19.5, Math.PI);                   // dim wall behind the camera (full height: its edge would draw a line across the screen)
-  // a big graded card low in front: at rest the glass back mirrors it, so the back reads as a soft light-to-dark sweep
-  const gc = document.createElement("canvas"); gc.width = 4; gc.height = 256;
-  const gx = gc.getContext("2d"), gg = gx.createLinearGradient(0, 0, 0, 256);
-  gg.addColorStop(0, "#fff"); gg.addColorStop(.35, "#333"); gg.addColorStop(1, "#000"); gx.fillStyle = gg; gx.fillRect(0, 0, 4, 256);
-  const card = new Mesh(new PlaneGeometry(12, 12), new MeshBasicMaterial({ map: new CanvasTexture(gc), color: new Color(1.4, 1.4, 1.4), side: 2 }));
+  // a narrow tilted softbox low in front: at rest the glass back mirrors it as one soft diagonal sheen
+  const card = new Mesh(new PlaneGeometry(2, 24), lit(5));
   card.position.set(-9, -1, 12); card.lookAt(0, 0, 0); card.rotateZ(.5); env.add(card);
   panel(24, 8, .25, 0, 3, -19.5);                            // and behind the phone
   const pm = new PMREMGenerator(renderer), tex = pm.fromScene(env, .02).texture;
@@ -259,12 +256,12 @@ function shadowTexture() {
 }
 
 /* ---------- renderer + views ---------- */
-let R = null, envTex = null, shadowTex = null, dead = false, light = null;
+let R = null, envTex = null, shadowTex = null, dead = false, light = null, maxPx = Infinity;
 const views = new Set();
 
 function makeScene(info, colors) {
   const scene = new Scene(); scene.environment = envTex; scene.environmentIntensity = 1;
-  const key = new DirectionalLight(0xffffff, 1.6); key.position.set(-.6, 1, .9); scene.add(key);
+  const key = new DirectionalLight(0xffffff, 1); key.position.set(-.6, 1, .9); scene.add(key);
   const phone = buildPhone(info, colors), { h, w, t } = phone.userData.spec;
   const pivot = new Group(); pivot.add(phone); scene.add(pivot);
   // contact shadow: a wide soft pool that stays put, and a tight one that turns with the phone
@@ -284,8 +281,8 @@ function dispose3(obj) { obj.traverse((o) => { o.geometry?.dispose(); if (o.mate
 function draw(v) {
   if (!v.ready || !v.visible || dead) return;
   for (const o of views) if (o !== v && o.exclusive && o.visible && o.ready) { v.dirty = true; return; }   // the reveal covers the hero
-  // supersample (the glass/frame seam is jagged at 1x) up to ~170k pixels, which keeps a software-GL draw near 20ms
-  const cw = v.host.clientWidth, ch = v.host.clientHeight, dpr = Math.min(2, Math.max(1, Math.sqrt(170000 / Math.max(1, cw * ch))));
+  // supersample at 2x (the glass/frame seam is jagged at 1x); software GL is capped near 170k pixels to stay ~20ms a draw
+  const cw = v.host.clientWidth, ch = v.host.clientHeight, dpr = Math.min(2, Math.max(1, Math.sqrt(maxPx / Math.max(1, cw * ch))));
   const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
   if (v.canvas.width !== W || v.canvas.height !== H) { v.canvas.width = W; v.canvas.height = H; v.camera.aspect = W / H; v.camera.updateProjectionMatrix(); }
   const size = R.getSize(new Vector2());
@@ -332,6 +329,8 @@ function init() {
     R = new WebGLRenderer({ canvas, context, antialias: true, alpha: true });
   } catch { R = null; return null; }
   if (!R.getContext()) { R = null; return null; }
+  const gl = R.getContext(), dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  if (/SwiftShader|llvmpipe|Basic Render/i.test(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "")) maxPx = 170000;
   R.setPixelRatio(1); R.toneMapping = ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.outputColorSpace = SRGBColorSpace;
   R.setClearColor(0x000000, 0);
   R.domElement.addEventListener("webglcontextlost", lost);

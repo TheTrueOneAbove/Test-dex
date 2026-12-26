@@ -277,7 +277,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     :root { --side-w: 3.5rem; }
     aside { padding: var(--s4) var(--s2); }
     .brand, .tab { font-size: 0; gap: 0; justify-content: center; padding: 0; }
-    .status { justify-content: center; padding: 0; } .status > span:last-child, .side-foot { display: none; }
+    .status { justify-content: center; padding: 0; } .side-foot { display: none; }
+    .status > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* hidden, still read */
     .page { padding: var(--s8) var(--s5) var(--s12); }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -427,6 +428,45 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   #sv-this > span:nth-child(2), #sv-list .device > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .hint { font-size: var(--fs-sm); color: var(--muted); margin: .6rem 0 0; white-space: pre-line; }
   .row-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s5); }
+
+  /* ---- accessibility ---- */
+  #dtitle, .reveal h2 { overflow-wrap: anywhere; }   /* a name with no break points must not widen the page */
+  main:focus-visible { outline-offset: -2px; }
+  .reveal:focus { outline: 0; }   /* the dialog itself takes focus; its name and hint are the cue */
+  input[role=switch]:hover:not(:disabled) { box-shadow: 0 0 0 99px rgba(255, 255, 255, .08) inset; }   /* lighter whatever the track colour */
+  @media (prefers-reduced-motion: reduce) { main { scroll-behavior: auto; } }
+
+  /* ---- Windows High Contrast (forced colors): system colours replace fills and shadows, so state needs edges and Highlight ---- */
+  @media (forced-colors: active) {
+    .card, .fields, .devices, .toast, .seg, .primary, .ghost, .text, .danger, select, input[type="text"], input[type="number"] { border: 1px solid ButtonText; }
+    .primary:disabled, .ghost:disabled, .text:disabled, .device:disabled { color: GrayText; border-color: GrayText; }
+    .navpill, .seg .thumb { display: none; }
+    .tab[aria-selected="true"], .seg button[aria-pressed="true"], .swatch { outline-color: CanvasText; }   /* the accent ring ignores the contrast theme there */
+    .devices .device[aria-pressed="true"] { outline-color: HighlightText; }
+    .reveal { background: Canvas; }   /* its see-through dim would leave the page readable behind the text */
+    .tab[aria-selected="true"], .seg button[aria-pressed="true"], .devices .device[aria-pressed="true"] {   /* beats .device + .device */
+      forced-color-adjust: none; background: Highlight; color: HighlightText; }
+    .tab[aria-selected="true"] svg { color: HighlightText; }
+    .device[aria-pressed="true"]::after { border-color: HighlightText; }
+    .device[aria-pressed="true"] :is(.meta, .tag) { color: HighlightText; }
+    input[role=switch] { border: 1px solid ButtonText; background: Canvas; }
+    input[role=switch]::before { top: 1px; left: 1px; background: ButtonText; }
+    input[role=switch]:checked { border-color: Highlight; background: Highlight; }
+    input[role=switch]:checked::before { background: HighlightText; }
+    input[role=switch]:disabled { border-color: GrayText; }
+    input[role=switch]:disabled::before { background: GrayText; }
+    /* colour previews keep their real colours: they are the content */
+    .swatch, .theme-tile .mini, .dot, .stage { forced-color-adjust: none; }
+    .swatch { border: 1px solid CanvasText; }
+    .swatch[aria-pressed="true"]::after, .swatch.on::after { box-shadow: 0 0 0 3px Highlight inset; }
+    .dot { border: 1px solid CanvasText; }
+    .theme-tile::before { display: none; }
+    .theme-tile[aria-checked="true"] .mini { outline: 3px solid Highlight; outline-offset: 2px; }
+    .icon-opt img { outline-color: Canvas; }
+    .icon-opt[aria-checked="true"] img { outline-color: Highlight; }
+    #ls-flow::-webkit-slider-runnable-track { forced-color-adjust: none; background: linear-gradient(Highlight, Highlight) no-repeat 0 0 / calc((var(--v, 75) - 10) / 90 * 100%) 100%, GrayText; }
+    #ls-flow::-webkit-slider-thumb { forced-color-adjust: none; background: ButtonText; }
+  }
 </style>
 </head>
 <body>
@@ -450,7 +490,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       <button class="tab" role="tab" data-tab="logs" title="Logs" aria-selected="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M3 2.5h10v11H3z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>Logs</button>
     </nav>
-    <div class="status"><span class="dot" id="sdot"></span><span><b id="sname">No phone</b><span id="ssub">Plug in with USB</span></span></div>
+    <div class="status" role="group" aria-label="Phone status"><span class="dot" id="sdot"></span><span><b id="sname">No phone</b><span id="ssub">Plug in with USB</span></span></div>
     <div class="side-foot" id="sfoot"></div>
   </aside>
 
@@ -525,7 +565,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
         <div><h1 id="dtitle">Phone</h1>
           <p class="lede" id="dsub">Connect your phone to see its specs.</p>
           <dl class="keys" id="dkeys"></dl></div>
-        <div class="stage" id="hero" hidden></div>
+        <div class="stage" id="hero" role="img" hidden></div>
       </div>
       <div class="empty" id="dempty">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg>
@@ -661,7 +701,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   </main>
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span></span></div>
 <div class="toast update" id="update" role="alert" hidden><span></span><button class="primary" id="update-go">Update now</button><button class="ghost" id="update-later">Later</button></div>
-<div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta"><h2 id="rname"></h2><p id="rsub"></p><p class="hint">Click to close · drag to turn the phone</p></div></div>
+<div class="reveal" id="reveal" role="dialog" aria-modal="true" aria-labelledby="rname" aria-describedby="rsub" tabindex="-1" hidden><div class="stage" id="rstage"></div><div class="meta"><h2 id="rname"></h2><p id="rsub"></p><p class="hint">Click or press Enter to continue · drag to spin</p></div></div>
 </div>
 
 <script>
@@ -708,16 +748,18 @@ const THEMES = [["slate", "Graphite", "Dark grey. The default."], ["black", "Tru
                 ["glass", "Glass", "Frosted, see-through panels."]];
 function setTheme(id) {
   document.documentElement.dataset.theme = id; localStorage.setItem("theme", id);
-  document.querySelectorAll(".theme-tile").forEach((b) => b.setAttribute("aria-checked", b.dataset.theme === id));
+  document.querySelectorAll(".theme-tile").forEach((b) => { b.setAttribute("aria-checked", b.dataset.theme === id); b.tabIndex = b.dataset.theme === id ? 0 : -1; });
 }
 $("themes").append(...THEMES.map(([id, name, sub]) => {
-  const b = el("button", { className: "theme-tile", role: "radio", ariaLabel: name },
+  const b = el("button", { className: "theme-tile", role: "radio" },
     el("span", { className: "mini" }, el("span", { className: "ms" }, el("i"), el("i"), el("i")),
       el("span", { className: "mc" }, el("i", { className: "t" }), el("i", { className: "g" }), el("i", { className: "b" }))),
     el("b", { textContent: name }), el("span", { textContent: sub }));
   b.dataset.theme = id; b.onclick = () => setTheme(id); return b;
 }));
 setTheme(localStorage.getItem("theme") || "slate");
+arrowKeys($("themes"), ".theme-tile");
+document.querySelector(".preview .primary").inert = true;   // a picture of a button, not a control
 
 /* ---------- toast: confirmations that don't move anything on the page ---------- */
 let toastT;
@@ -753,11 +795,30 @@ addEventListener("resize", placeGliders); document.fonts?.ready.then(placeGlider
 
 /* ---------- tabs ---------- */
 document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
-  document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", x === t));
+  document.querySelectorAll(".tab").forEach((x) => { x.setAttribute("aria-selected", x === t); x.tabIndex = x === t ? 0 : -1; });
   document.querySelectorAll(".page").forEach((p) => p.hidden = p.dataset.page !== t.dataset.tab);
   navGlide(t); if (t.dataset.tab === "launch") segGlide(document.querySelector('.seg button[aria-pressed="true"]'));
   $("main").scrollTop = 0;
 });
+
+// tab semantics: each tab owns its page; only the current tab is a Tab stop, arrows move between tabs
+document.querySelectorAll(".tab").forEach((t) => {
+  const page = document.querySelector(`.page[data-page="${t.dataset.tab}"]`);
+  t.id = "t-" + t.dataset.tab; page.id = "p-" + t.dataset.tab;
+  t.setAttribute("aria-controls", page.id); page.setAttribute("role", "tabpanel"); page.setAttribute("aria-labelledby", t.id);
+  t.tabIndex = t.getAttribute("aria-selected") === "true" ? 0 : -1;
+});
+document.querySelector("nav").setAttribute("aria-orientation", "vertical");
+// arrow keys in a tab list or radio group: move to the neighbour and select it (click, so every listener runs)
+function arrowKeys(group, items) {
+  group.addEventListener("keydown", (e) => {
+    const list = [...group.querySelectorAll(items)], i = list.indexOf(e.target);
+    const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (i < 0 || to === undefined) return;
+    e.preventDefault(); const n = list[(to + list.length) % list.length]; n.focus(); n.click();
+  });
+}
+arrowKeys(document.querySelector("nav"), ".tab");
 
 /* ---------- mode ---------- */
 const NOTES = { desktop: "A separate desktop in a window. It resizes with the window, and you can still use your phone.",
@@ -845,6 +906,7 @@ function render() {
         el("h3", { textContent: g.title }),
         el("dl", { className: "card" }, ...g.rows.map(([k, v]) => el("div", { className: "row" },
           el("dt", { textContent: k }), el("dd", { textContent: v, title: v }))))))));
+  document.querySelector(".status").title = `${$("sname").textContent} · ${$("ssub").textContent}`;   // the icon rail shows only the dot
 }
 
 /* ---------- server sync: long-poll, the server answers only when something changes ---------- */
@@ -1125,14 +1187,14 @@ async function showHero(info) {
   const key = info.name + info.gen; if (key === heroKey) return; heroKey = key;
   const p3 = await phone3d; if (heroKey !== key) return;   // a different phone (or none) arrived while it loaded
   stopHero?.();
-  const host = $("hero"); host.hidden = false;
+  const host = $("hero"); host.hidden = false; host.setAttribute("aria-label", `3D model of ${info.name}`);
   const ph = mountPhone(host, info, p3, { onLost: () => { if (heroKey === key) { heroKey = ""; showHero(info); } } });
   const stop = spin(host, ph.pose); stopHero = () => { stop(); ph.dispose(); };
 }
-// The reveal stays until the user clicks (or presses Esc). Everything is driven by springs from one rAF loop, so a
+// The reveal stays until the user clicks (or presses Enter or Esc). Everything is driven by springs from one rAF loop, so a
 // phone plugged in while the reveal is closing simply turns it around from wherever it is. It leaves the way it came:
 // shrinking back down, with the backdrop blur thinning out as it goes.
-let revealStop, rv = null;
+let revealStop, rv = null, revealFrom = null;
 async function reveal(info, sub) {
   const box = $("reveal"), stage = $("rstage"), meta = box.querySelector(".meta"), reduce = reducedMotion();
   const p3 = await Promise.race([phone3d, new Promise((r) => setTimeout(r, 1500, null))]);   // slow to load: use the CSS phone
@@ -1144,7 +1206,10 @@ async function reveal(info, sub) {
   const stop = () => { spinStop(); ph.dispose(); }; revealStop = stop;
   if (!rv) rv = { p: spring(0, 1, .55), m: spring(0, 1, .5), press: spring(1, 1, .15), raf: 0, prev: 0 };
   rv.open = true; rv.at = performance.now(); rv.p.response = .55; rv.p.target = 1;
+  if (!box.contains(document.activeElement)) revealFrom = document.activeElement;   // a second phone while open: keep the first origin
   box.hidden = false; box.classList.add("on");
+  for (const n of box.parentElement.children) if (n !== box) n.inert = true;           // the page behind can't be reached
+  box.focus();
   if (!rv.raf) { rv.prev = performance.now(); rv.raf = requestAnimationFrame(revealFrame); }
   function revealFrame(now) {
     const dt = Math.min((now - rv.prev) / 1000, 1 / 20); rv.prev = now;
@@ -1163,16 +1228,25 @@ async function reveal(info, sub) {
     rv.raf = requestAnimationFrame(revealFrame);
   }
 }
-function closeReveal() {
+function closeReveal(kb) {
   if (!rv?.open) return;
   rv.open = false; rv.p.response = .4; rv.p.target = 0; rv.press.target = 1; $("reveal").classList.remove("on");
+  for (const n of $("reveal").parentElement.children) n.inert = false;
+  // back where focus was; if that was nowhere (or it was re-rendered away), a keyboard user gets the current tab
+  if (revealFrom?.isConnected && revealFrom !== document.body) revealFrom.focus();
+  else if (kb) document.querySelector('.tab[aria-selected="true"]').focus();
+  else document.activeElement.blur();
 }
 // feedback on press, commit on release; a drag that spun the phone is not a click
 let downAt = null;
 $("reveal").addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; if (rv?.open) rv.press.target = .97; });
 addEventListener("pointerup", () => { if (rv) rv.press.target = 1; });
 $("reveal").addEventListener("click", (e) => { if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 10) closeReveal(); downAt = null; });
-addEventListener("keydown", (e) => { if (e.key === "Escape") closeReveal(); });
+addEventListener("keydown", (e) => {
+  if (!rv?.open) return;
+  if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); closeReveal(true); }
+  else if (e.key === "Tab") e.preventDefault();   // nothing else is reachable: focus stays on the dialog
+});
 
 /* ---------- frame generation (Lossless Scaling) ---------- */
 let ls = null, lsPreset = "balanced";
@@ -1278,12 +1352,14 @@ function showIcon(id) {
   document.querySelector("link[rel=icon]").href = url;
 }
 function renderApp() {
+  const refocus = $("icons").contains(document.activeElement) && document.activeElement.dataset.id;   // the rebuild drops focus: put it back
   $("icons").replaceChildren(...appState.icons.map(([id, name]) => {
     const b = el("button", { className: "icon-opt", role: "radio" }, el("img", { src: `/icons/${id}.png`, alt: "" }), el("span", { textContent: name }));
-    b.setAttribute("aria-checked", id === appState.icon);
+    b.setAttribute("aria-checked", id === appState.icon); b.tabIndex = id === appState.icon ? 0 : -1; b.dataset.id = id;
     b.onclick = async () => { const r = await post("/api/app", { icon: id }); if (!r.error) { appState = r; renderApp(); showIcon(id); toast(`App icon changed to ${name}`); } else toast(r.error, true); };
     return b;
   }));
+  if (refocus) $("icons").querySelector(`[data-id="${refocus}"]`)?.focus();
   $("desk").checked = appState.desktop; $("desk").disabled = !appState.can_shortcut;
   $("desk-msg").textContent = appState.can_shortcut ? "Adds or removes the shortcut on your Windows desktop. Monolith stays in the Start menu either way."
                                                      : "Only in the Windows app (Monolith.exe).";
@@ -1293,6 +1369,8 @@ $("desk").onchange = async (e) => {
   if (r.error) { $("desk-msg").textContent = r.error; e.target.checked = !e.target.checked; } else { appState = r; renderApp(); $("desk-msg").textContent = r.desktop ? "Shortcut added." : "Shortcut removed."; }
 };
 fetch("/api/app").then((r) => r.json()).then((s) => { appState = s; renderApp(); showIcon(s.icon); });
+arrowKeys($("icons"), ".icon-opt");
+$("desk").setAttribute("aria-describedby", "desk-msg");   // says why it's off when it is
 
 /* ---------- update: a newer build on GitHub, offered once per launch ---------- */
 fetch("/api/update").then((r) => r.json()).then((u) => {

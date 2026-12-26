@@ -5,16 +5,17 @@ colors:
   accent-default: "#3b82f6"
   ok: "#30d158"
   warn: "#ffd60a"
-  bad: "#ff453a"
+  bad: "#ff6961"
   slate-bg: "#111317"
-  slate-side: "#0d0f12"
-  slate-surface: "#191c21"
-  slate-raised: "#22262d"
+  slate-side: "#16181c"
+  slate-surface: "#1b1e23"
+  slate-raised: "#272b32"
   black-bg: "#000000"
-  black-surface: "#0e0e10"
+  black-surface: "#141416"
+  black-raised: "#2a2a2e"
   ink: "#f5f5f7"
   ink-muted: "#a1a1aa"
-  ink-faint: "#8a8a94"
+  ink-faint: "#9898a4"
 typography:
   title:
     fontFamily: "Inter, Segoe UI Variable, system-ui, sans-serif"
@@ -102,11 +103,11 @@ The mode is **Operate**. Ambition shows as precision and restraint: aligned edge
 
 ## Colors
 
-- **Surfaces are neutral graphite**, very slightly cool, never navy. The default theme id stays `slate` (JS and localStorage depend on it), but its values become graphite (`#111317` bg, `#191c21` group, `#22262d` raised).
-- Three themes keep their ids: `slate` (graphite, default), `black` (OLED: true black bg, `#0e0e10` groups) and `glass` (translucent over a soft ambient light; solid while streaming or under reduced transparency).
+- **Surfaces are neutral graphite**, very slightly cool, never navy. The default theme id stays `slate` (JS and localStorage depend on it), but its values become graphite (`#111317` bg, `#16181c` sidebar, `#1b1e23` group, `#272b32` raised).
+- Three themes keep their ids: `slate` (graphite, default), `black` (OLED: true black bg, `#141416` groups with a faint inset ring) and `glass` (translucent over a soft ambient light; solid while streaming or under reduced transparency).
 - **The accent is user-picked** (`--accent`, Appearance page). The default becomes `#3b82f6`. Use it only for: the primary button, switch-on track, focused ring, the selected nav icon, links, and progress. **Never** for large fills such as the selected nav background, headers or cards.
-- Status colours are system-like (ok `#30d158`, warn `#ffd60a`, bad `#ff453a`). Always pair one with words; never colour alone.
-- Text: ink `#f5f5f7`, muted `#a1a1aa` (secondary text, values), faint `#8a8a94` (captions; must still pass 4.5:1 on its surface).
+- Status colours are system-like (ok `#30d158`, warn `#ffd60a`, bad `#ff6961`, the lighter system red, so red text passes 4.5:1 on raised surfaces). Always pair one with words; never colour alone.
+- Text: ink `#f5f5f7`, muted `#a1a1aa` (secondary text, values), faint `#9898a4`, `#9c9ca8` in glass (captions; must still pass 4.5:1 on its surface).
 - Hairlines: `rgba(255,255,255,.06)` between rows inside a group; `.10` where a real edge is needed.
 
 ## Typography
@@ -128,7 +129,7 @@ Inter Variable (bundled), with features `cv11` `ss01` `ss03` and tabular numbers
 ## Layout
 
 - Window: a sidebar of 232px, then a content pane. The content pane scrolls; the sidebar doesn't.
-- Content column: `max-width: 720px; margin-inline: auto`, padding 40px top, 32px sides, 64px bottom. The Device page may go to 880px for the hero.
+- Content column: one 880px frame on every page (`margin-inline: auto`, padding 40px top, 32px sides, 64px bottom), so the title never moves between tabs. Forms keep a 720px measure inside it; the Device hero and specs use the full width.
 - Rhythm: 32px between groups, 8px from a heading to its group, 12px from a group to its caption. 48px under the page header.
 - Rows: 44px minimum height, 16px side padding, label left and control/value right, with a hairline separator inset 16px from the left (iOS-style). The last row has no separator.
 - Narrow windows (under 760px): the sidebar collapses to icons (56px) with tooltips. Nothing may overflow horizontally down to 600px width.
@@ -147,18 +148,18 @@ Radii: 6 (small chips, inputs inside rows), 8 (buttons, nav items, segmented thu
 
 ## Components
 
-- **Sidebar:** the app icon and the name "Monolith" (15px/600) at the top. Nav items are 32px high, radius 8, with an icon of 16px and a label of 13px/500 in muted ink. The selected item has a `--raised` fill (not accent), ink text and an **accent-coloured icon**. Hover is `rgba(255,255,255,.04)`. The phone status sits at the bottom as a dot plus words, with no box around it.
+- **Sidebar:** the app icon and the name "Monolith" (15px/600) at the top. Nav items are 32px high, radius 8, with an icon of 16px and a label of 13px/500 in muted ink. The selected item has a `--raised` fill (not accent) with the same 1px inset ring as the segmented thumb, ink text and an **accent-coloured icon**. Hover is `rgba(255,255,255,.04)`. The phone status sits at the bottom as a dot plus words, with no box around it.
 - **Group + rows:** see Layout. Values are muted, right-aligned and use tabular numbers. A disclosure chevron (12px, faint) shows on rows that open something.
-- **Segmented control:** a `--sunken` track, radius 8, 2px inset; a `--raised` thumb with a soft shadow that glides (keep the existing `glider()` JS); labels 13px/500.
-- **Switch:** iOS proportions (38×22), an accent track when on, a white thumb with a shadow. It stays a real checkbox.
+- **Segmented control:** a `--sunken` track, radius 8, 2px inset; a `--raised` thumb with a 1px `rgba(255,255,255,.30)` inset ring (3:1 against the track) and a soft shadow that glides (keep the existing `glider()` JS); labels 13px/500.
+- **Switch:** iOS proportions (38×22), an `--accent-fill` track when on and a `rgba(255,255,255,.34)` track when off (3:1 on the group), a white thumb with a shadow; the thumb turns `--on-accent` (black) on light accents such as White. It stays a real checkbox.
 - **Buttons:** 32px high, radius 8, label 13px/500.
-  - Primary: an accent fill, white text, `inset 0 1px 0 rgba(255,255,255,.18)` on top.
+  - Primary: `--accent-fill` (the accent darkened 16%, so white text passes with any accent), white text, `inset 0 1px 0 rgba(255,255,255,.18)` on top.
   - Secondary: a `--raised` fill.
   - Ghost: text only, with a hover fill.
   - Danger: red text on a secondary fill.
   - Press scales to 0.97 in 60ms and releases over 160ms.
 - **Empty state:** a centred 40px line icon (faint), a headline, one muted sentence, and at most one primary action. Steps, if needed, go in a numbered list in muted text. No card around it.
-- **Notice / inline alert:** a tinted row (`color-mix(in srgb, var(--warn) 10%, var(--panel))`) with a leading icon, a title and one line. Never a big bordered card; never a side stripe.
+- **Notice / inline alert:** a tinted row (`color-mix(in srgb, var(--warn) 5%, var(--panel))`) with a leading icon, a title and one line. Never a big bordered card; never a side stripe.
 - **Phone stage (3D):** see `phone3d.js`. The hero sits on the Device page as a 280–320px-tall stage with a soft elliptical floor shadow and no box. The phone is lit like a studio product shot.
 - **Toast / update banner:** a floating layer at bottom centre with a 12px radius, message text plus up to two buttons. It enters with translate+fade over 220ms.
 - **Focus:** `outline: 2px solid var(--accent); outline-offset: 2px` on `:focus-visible` for every interactive element, also inside rows (offset -2px there).

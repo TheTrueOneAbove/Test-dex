@@ -25,34 +25,37 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
 
   /* ---- sidebar ---- */
   aside { display: flex; flex-direction: column; padding: var(--s4) var(--s3); background: var(--side);
-          box-shadow: 1px 0 0 var(--hair); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
+          box-shadow: 1px 0 0 var(--line); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); }
   .brand { display: flex; align-items: center; gap: .6rem; height: 2rem; padding: 0 .5rem; margin-bottom: var(--s6);
            font-size: .9375rem; font-weight: 600; letter-spacing: -.01em; }
   .mark { width: 1.375rem; height: 1.375rem; border-radius: .375rem; }
   nav { position: relative; display: grid; gap: 2px; }
   /* one raised fill that glides from item to item (JS: navGlide), instead of each item drawing its own */
   .navpill { position: absolute; left: 0; right: 0; top: 0; border-radius: var(--r-md); background: var(--raised);
-             box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 1px 2px rgba(0, 0, 0, .25); pointer-events: none; will-change: transform; }
+             box-shadow: 0 0 0 1px rgba(255, 255, 255, .30) inset, 0 1px 2px rgba(0, 0, 0, .25); pointer-events: none; will-change: transform; }
   .tab { position: relative; z-index: 1; display: flex; align-items: center; gap: .625rem; width: 100%; height: 2rem; padding: 0 .5rem;
          border: 0; border-radius: var(--r-md); background: none; color: var(--muted); text-align: left; cursor: pointer;
          font-size: var(--fs-sm); font-weight: 500; transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
-  .tab svg { width: 1rem; height: 1rem; flex: none; }
+  .tab svg { width: 1rem; height: 1rem; flex: none; stroke-width: 1.5; }
+  .tab[data-tab="appearance"] { margin-top: var(--s5); }   /* housekeeping apart from the product pages; glider reads offsetTop */
   .tab:hover { color: var(--ink); }
   .tab:hover:not([aria-selected="true"]) { background: rgba(255, 255, 255, .04); }
   .tab[aria-selected="true"] { color: var(--ink); }
   .tab[aria-selected="true"] svg { color: var(--accent); }
-  .status { margin-top: auto; display: flex; align-items: center; gap: .625rem; padding: 0 .5rem; font-size: var(--fs-xs); color: var(--muted); }
+  .status { margin-top: auto; display: flex; align-items: center; gap: .875rem; padding: 0 .75rem;   /* dot centre = icon centre, text = label edge */
+            font-size: var(--fs-xs); color: var(--muted); }
   .status b { display: block; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
-  .side-foot { padding: var(--s3) .5rem 0; font-size: var(--fs-xs); color: var(--faint); font-variant-numeric: tabular-nums; }
+  .side-foot { padding: var(--s3) 0 0 2.125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); color: var(--faint); font-variant-numeric: tabular-nums; }
 
   /* ---- content column ---- */
   main { overflow-y: auto; scrollbar-gutter: stable; scroll-behavior: smooth; }
-  .page { max-width: 45rem; margin-inline: auto; padding: var(--s10) var(--s8) 4rem; }
-  .page[data-page="device"] { max-width: 55rem; }
+  /* one frame for every page, so the title never moves between tabs; forms keep a 720px measure inside it */
+  .page { max-width: 55rem; margin-inline: auto; padding: var(--s10) var(--s8) 4rem; }
+  :where(.page > :not(.hero, .specs)) { max-width: 45rem; }
   .page:not([hidden]) { animation: pageIn var(--dur-in) var(--ease-out) both; }
   @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } }
   h1 { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: -.025em; font-weight: 650; margin: 0; text-wrap: balance; }
-  .lede { color: var(--muted); margin: var(--s2) 0 var(--s12); max-width: 38rem; text-wrap: pretty; }
+  .lede { color: var(--muted); margin: var(--s2) 0 var(--s12); max-width: 34rem; text-wrap: pretty; }
   /* group heading: sentence case, aligned with the row text inside the group */
   h2 { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); margin: var(--s8) var(--s4) var(--s2); }
 
@@ -67,22 +70,24 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
                     font-size: var(--fs-md); color: var(--ink); font-weight: 450; }
   .fields > label + label { background: linear-gradient(var(--hair), var(--hair)) no-repeat var(--s4) 0 / 100% 1px; }
   .fields > label > :last-child { margin-left: auto; }
-  .fields > label > select, .fields > label > input:not([role=switch]) { width: auto; max-width: 60%; min-width: 7rem; height: 2rem; border-color: transparent;
+  .fields > label > select, .fields > label > input:not([role=switch]) { width: auto; max-width: 60%; min-width: 7rem; height: 2rem;
                     background-color: transparent; color: var(--muted); text-align: right; text-align-last: right; font-variant-numeric: tabular-nums; }
   .fields > label > select { padding-right: 1.25rem; background-position: right .1rem center; }
   .fields > label > input[type=range] { width: 40%; min-width: 0; }
   .fields :focus-visible, .devices :focus-visible { outline-offset: -2px; }
   .fields > label > select:hover { color: var(--ink); }
+  .fields > label { transition: background-color var(--dur-fast) var(--ease); }
+  .fields > label:has(select, input[type=text], input[type=number]):hover { background-color: rgba(255, 255, 255, .025); }   /* stacks under the hairline image */
 
   label { display: grid; gap: .4rem; font-size: var(--fs-sm); color: var(--muted); font-weight: 500; }
   select, input[type="text"], input[type="number"] {
-    width: 100%; height: 2.25rem; padding: 0 .75rem; background: var(--sunken); border: 1px solid var(--line);
+    width: 100%; height: 2.25rem; padding: 0 .75rem; background: var(--sunken); border: 0;
     border-radius: var(--r-sm); appearance: none; color: var(--ink); font-weight: 450;
-    transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+    transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
   select { padding-right: 2rem; cursor: pointer;
            background: var(--sunken) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right .75rem center; }
-  select:hover, input[type="text"]:hover, input[type="number"]:hover { border-color: var(--line-2); }
   option { background: #1c1f24; }
+  [data-theme="black"] option { background: #1c1c1e; }
   input::placeholder { color: var(--faint); }
 
   /* status: always a dot AND words, never colour alone */
@@ -103,6 +108,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .devices button.device:hover:not(:disabled) { background-color: rgba(255, 255, 255, .03); }
   .device[aria-pressed="true"]::after { content: ""; width: .75rem; height: .4rem; margin-left: .25rem; border: solid var(--accent);
                                         border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); flex: none; }
+  .devices > .device:only-child::after { display: none; }   /* one phone: nothing to choose between */
+  .devices > .device:only-child .name { font-size: var(--fs-lg); font-weight: 600; }
   .device:disabled { cursor: default; }
   .device .name { font-weight: 500; }
   .device .meta { display: block; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -112,14 +119,14 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 
   /* segmented control: sunken track, raised thumb that glides (JS: segGlide) */
-  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; max-width: 20rem; padding: 2px; gap: 2px;
+  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(6.5rem, 1fr); width: fit-content; padding: 2px; gap: 2px;
          background: var(--sunken); border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--hair) inset; }
   .seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: var(--r-sm); background: var(--raised);
-                box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 1px 3px rgba(0, 0, 0, .35); pointer-events: none; will-change: transform; }
-  .seg button { position: relative; z-index: 1; height: 1.75rem; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted);
+                box-shadow: 0 0 0 1px rgba(255, 255, 255, .30) inset, 0 1px 3px rgba(0, 0, 0, .35); pointer-events: none; will-change: transform; }
+  .seg button { position: relative; z-index: 1; height: 1.875rem; padding: 0 var(--s4); border: 0; border-radius: var(--r-sm); background: none; color: var(--muted);
                 font-size: var(--fs-sm); font-weight: 500; cursor: pointer; transition: color var(--dur-fast) var(--ease); }
   .seg button:hover, .seg button[aria-pressed="true"] { color: var(--ink); }
-  .seg-note { font-size: var(--fs-sm); color: var(--muted); margin: var(--s2) var(--s4) 0; }
+  .seg-note { font-size: var(--fs-xs); color: var(--faint); margin: var(--s3) var(--s4) 0; }
 
   /* switch: still a checkbox (labels, Space and screen readers keep working), drawn as a 38×22 track and a sliding thumb */
   .check { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: .6rem; margin-top: var(--s4);
@@ -127,11 +134,12 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .page > .check { justify-content: space-between; }
   .card > .check { justify-content: space-between; margin: 0; }
   input[role=switch] { appearance: none; position: relative; flex: none; width: 2.375rem; height: 1.375rem; margin: 0; border-radius: 999px;
-                       background: rgba(255, 255, 255, .16); cursor: pointer; transition: background-color var(--dur-in) var(--ease); }
+                       background: rgba(255, 255, 255, .34); cursor: pointer; transition: background-color var(--dur-in) var(--ease); }
   input[role=switch]::before { content: ""; position: absolute; top: 2px; left: 2px; width: 1.125rem; height: 1.125rem; border-radius: 999px;
                                background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(0, 0, 0, .06);
                                transition: transform 350ms var(--ease-out), width var(--dur-fast) var(--ease); }   /* ~ a critically damped spring */
-  input[role=switch]:checked { background: var(--accent); }
+  input[role=switch]:checked { background: var(--accent-fill); }
+  input[role=switch]:checked::before { background: var(--on-accent); }   /* white, or black on a light accent (White, Yellow) */
   input[role=switch]:checked::before { transform: translateX(1rem); }
   input[role=switch]:active::before { width: 1.375rem; }
   input[role=switch]:checked:active::before { transform: translateX(.75rem); }
@@ -141,21 +149,25 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); width: fit-content; list-style: none;
             display: flex; align-items: center; gap: .5rem; padding: .25rem var(--s4); border-radius: var(--r-sm); }
   summary::-webkit-details-marker { display: none; }
-  summary::before { content: ""; width: .35rem; height: .35rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+  summary { flex-direction: row-reverse; gap: .375rem; }   /* chevron after the label: the text lines up with the headings */
+  summary::before { content: ""; width: .4rem; height: .4rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translateY(-2px);
                     transition: transform var(--dur-in) var(--ease-out); }
-  details[open] summary::before { transform: rotate(45deg); }
+  details[open] summary::before { transform: rotate(225deg) translate(-2px, 0); }
   summary:hover { color: var(--ink); }
-  details label { margin-top: var(--s3); padding: 0 var(--s4); }
+  details .fields { margin-top: var(--s3); }
 
   /* buttons: 32px, press is instant (60 ms down), release eases back.
      .primary = accent; .ghost = the secondary (raised) button, name kept because JS creates it; .text = text only; .danger = red */
   button { -webkit-tap-highlight-color: transparent; }
   button:not(:disabled):active { transform: scale(.97); transition-duration: var(--dur-press); }
   .actions { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s8); }
+  /* the page's one action ends the form, at the right, like a dialog; its status reads to its left */
+  .page[data-page="launch"] .actions { padding-top: var(--s6); box-shadow: 0 -1px 0 var(--hair); }
+  .page[data-page="launch"] #go { order: 1; margin-left: auto; }
   .primary, .ghost, .text { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; height: 2rem; padding: 0 .875rem;
                      border: 0; border-radius: var(--r-md); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; white-space: nowrap;
                      transition: transform var(--dur-out) var(--ease-out), background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease); }
-  .primary { background: color-mix(in srgb, var(--accent) 84%, #000);  /* darkened so white label text passes 4.5:1 with any picked accent */ color: var(--on-accent); box-shadow: 0 1px 0 rgba(255, 255, 255, .18) inset, 0 1px 2px rgba(0, 0, 0, .3); }
+  .primary { background: var(--accent-fill); color: var(--on-accent); box-shadow: 0 1px 0 rgba(255, 255, 255, .18) inset, 0 1px 2px rgba(0, 0, 0, .3); }
   .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 92%, #000); }
   .ghost { background: var(--raised); color: var(--ink); box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 1px 2px rgba(0, 0, 0, .25); }
   .ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--raised) 85%, #fff); }
@@ -163,7 +175,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .text:hover:not(:disabled) { background: rgba(255, 255, 255, .05); color: var(--ink); }
   .danger, .primary.stop { background: var(--raised); color: var(--bad); box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 1px 2px rgba(0, 0, 0, .25); }
   .danger:hover:not(:disabled), .primary.stop:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 12%, var(--raised)); }
-  .primary:disabled, .ghost:disabled, .text:disabled { opacity: .4; cursor: not-allowed; }
+  .ghost:disabled, .text:disabled { opacity: .4; cursor: not-allowed; }
+  .primary:disabled { background: var(--raised); color: var(--faint); box-shadow: none; cursor: not-allowed; }
   .ghost.small { height: 1.75rem; padding: 0 .625rem; }
   .msg { font-size: var(--fs-sm); color: var(--muted); white-space: pre-wrap; }
   .msg.err, .hint.err, .seg-note.err { color: var(--bad); }
@@ -171,14 +184,18 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
                  animation: turn .7s linear infinite; }
   @keyframes turn { to { transform: rotate(360deg); } }
 
+  /* no phone: the form waits, dimmed and out of the tab order (render() sets inert) */
+  .page[data-page="launch"] > [inert], .page[data-page="launch"] > h2:has(+ [inert]) { opacity: .4; transition: opacity var(--dur-in) var(--ease); }
   /* empty state: no card; icon, headline, one sentence, steps in muted text */
   .empty { display: grid; justify-items: center; padding: var(--s6) var(--s4) var(--s2); color: var(--muted); text-align: center; text-wrap: pretty; }
   .empty .ico { width: 2.5rem; height: 2.5rem; margin-bottom: var(--s3); color: var(--faint); }
-  .empty b { color: var(--ink); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; margin-bottom: var(--s1); }
+  .empty b { color: var(--ink); font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; margin-bottom: var(--s1); }
+  .link { padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .empty ol { margin: var(--s4) 0 0; padding-left: 1.25rem; display: grid; gap: .375rem; text-align: left; font-size: var(--fs-sm); }
   /* inline notice: a tinted row with a leading icon; never a big card, never a side stripe */
   .notice { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); margin: 0 0 var(--s8);
-            border-radius: var(--r-lg); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); color: var(--muted); font-size: var(--fs-sm); }
+            border-radius: var(--r-lg); background: color-mix(in srgb, var(--warn) 5%, var(--panel)); box-shadow: var(--shadow); color: var(--muted); font-size: var(--fs-sm); }
+  .notice code { white-space: normal; overflow-wrap: anywhere; }
   .notice > svg { width: 1rem; height: 1rem; flex: none; margin-top: .125rem; color: var(--warn); }
   .notice b { display: block; color: var(--ink); font-weight: 600; font-size: var(--fs-md); }
   .notice p { margin: .125rem 0 0; }
@@ -194,7 +211,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .specs dl { margin: 0; display: grid; overflow: hidden; }
   .specs .row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 2.75rem; padding: .5rem var(--s4); }
   .specs .row + .row { background: linear-gradient(var(--hair), var(--hair)) no-repeat var(--s4) 0 / 100% 1px; }
-  .specs dt { flex: none; } .specs dd { margin: 0; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .specs dt { flex: none; } .specs dd { margin: 0; min-width: 0; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .skeleton { height: 12rem; background: linear-gradient(90deg, var(--panel) 30%, var(--raised) 50%, var(--panel) 70%) 0 0/300% 100%;
               animation: shimmer 1.4s var(--ease) infinite; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
@@ -270,8 +287,9 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
 
   /* ---- ambient light: only the glass theme has something behind the glass to blur ---- */
   [data-theme="glass"] body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background: radial-gradient(45% 50% at 90% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
-                radial-gradient(40% 45% at 0% 100%, rgba(255, 255, 255, .06), transparent 70%); }
+    background: radial-gradient(60% 70% at 85% -10%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 65%),
+                radial-gradient(50% 60% at -5% 105%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+                radial-gradient(40% 40% at 45% 55%, rgba(255, 255, 255, .035), transparent 70%); }
   @media (prefers-reduced-transparency: reduce) { .reveal, .toast { backdrop-filter: none !important; } .reveal { background: var(--bg); } }
 
   /* ---- 3D phone ---- */
@@ -356,14 +374,14 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   #ls-exe-note { white-space: pre-line; overflow-wrap: anywhere; }
   #ls-pathrow { display: flex; align-items: center; gap: var(--s3); padding: .375rem var(--s3) .375rem var(--s4);
                 background: linear-gradient(var(--hair), var(--hair)) no-repeat var(--s4) 0 / 100% 1px; }
-  #ls-path { flex: 1; min-width: 0; height: 2rem; margin-left: -.5rem; padding: 0 .5rem; border-color: transparent; background: transparent; color: var(--ink); }
+  #ls-path { flex: 1; min-width: 0; height: 2rem; margin-left: -.5rem; padding: 0 .5rem; background: transparent; color: var(--ink); }
   #ls-path:focus-visible { outline-offset: -2px; }
   .presets .device + .device { background-position: var(--s4) 0; }
   .preset { min-height: 2.75rem; padding-block: .25rem; }
   .preset::after { content: ""; width: calc(.75rem + 2px); margin-left: .25rem; flex: none; }   /* room for the check, so costs stay in one column */
   .preset .tag { font-size: var(--fs-sm); color: var(--muted); }
   #ls-note, #ls-gpu { white-space: pre-line; }
-  #ls-target { appearance: textfield; padding-right: .25rem; }
+  #ls-target { appearance: textfield; padding-right: 1.25rem; }   /* the gutter a select's chevron reserves: one value column */
   #ls-target::-webkit-inner-spin-button, #ls-target::-webkit-outer-spin-button { appearance: none; margin: 0; }
   #ls-flow { appearance: none; margin-left: auto; height: 1.25rem; background: none; cursor: pointer; }   /* --v (10–100) is set by JS */
   #ls-flow::-webkit-slider-runnable-track { height: 4px; border-radius: 999px;
@@ -482,8 +500,9 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       </div>
       <details id="adv">
         <summary>Advanced</summary>
-        <label>Start app on launch (use if the desktop opens empty)
-          <input type="text" id="app" placeholder="com.sec.android.app.launcher" spellcheck="false" autocomplete="off"></label>
+        <div class="fields"><label>Start app on launch
+          <input type="text" id="app" placeholder="com.sec.android.app.launcher" spellcheck="false" autocomplete="off"></label></div>
+        <p class="seg-note">Use this if the desktop opens empty.</p>
       </details>
 
       <div class="card" id="dm" hidden>
@@ -507,6 +526,11 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
           <p class="lede" id="dsub">Connect a phone to see its specifications.</p>
           <dl class="keys" id="dkeys"></dl></div>
         <div class="stage" id="hero" hidden></div>
+      </div>
+      <div class="empty" id="dempty">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg>
+        <b>No phone connected</b>
+        <span>Plug one in by USB. The <button class="link" id="dempty-go">Desktop page</button> has the setup steps.</span>
       </div>
       <div id="specs" class="specs"></div>
     </section>
@@ -749,6 +773,7 @@ const rawName = (d) => state.specs[d.serial]?.[0]?.rows.find((r) => r[0] === "Mo
 const nameOf = (d) => { const i = modelInfo(rawName(d)); return i.gen ? i.name : rawName(d); };   // "Galaxy S24 Ultra" instead of "SM-S928B"
 
 function say(text, err = false) { $("msg").textContent = text; $("msg").className = "msg" + (err ? " err" : ""); $("msg-logs").hidden = !err; }
+$("dempty-go").onclick = () => document.querySelector('.tab[data-tab="launch"]').click();
 $("msg-logs").onclick = () => document.querySelector('.tab[data-tab="logs"]').click();
 const shown = new Set();   // phones already on screen: only new ones animate in
 
@@ -765,8 +790,8 @@ function render() {
     const b = el("button", { className: "device" + (shown.has(d.serial) ? "" : " enter"), disabled: !ok },
       el("span", { className: "dot " + (running ? "live" : ok ? "ok" : "warn") }),
       el("span", {}, el("span", { className: "name", textContent: nameOf(d) }),
-        el("span", { className: "meta", textContent: ok ? d.serial : "Tap Allow on your phone to finish connecting" })),
-      el("span", { className: "tag chip" + (running ? " live" : ok ? "" : " warn"), textContent: running ? "Streaming" : ok ? "Ready" : "Needs approval" }));
+        el("span", { className: "meta", textContent: ok ? d.serial + (running ? "" : "  ·  Ready") : "Tap Allow on your phone to finish connecting" })),
+      ...(running || !ok ? [el("span", { className: "tag chip" + (running ? " live" : " warn"), textContent: running ? "Streaming" : "Needs approval" })] : []));
     b.style.setProperty("--i", i); shown.add(d.serial);
     b.setAttribute("aria-pressed", d.serial === selected);
     b.onclick = () => { selected = d.serial; render(); };
@@ -777,8 +802,8 @@ function render() {
   const anyRunning = Object.values(state.sessions).some((x) => x.running);
   document.documentElement.classList.toggle("streaming", anyRunning);   // glass turns solid: the GPU goes to the stream
   $("sdot").className = "dot" + (dev && state.sessions[selected]?.running ? " live" : dev ? " ok" : state.devices.length ? " warn" : "");
-  $("sfoot").textContent = `Monolith ${state.app === "dev" ? "dev build" : state.app || ""}`
-    + (state.phone_servers?.length ? ` · ${state.phone_servers.includes("monolith-server") ? "Monolith Server" : "scrcpy server"}` : "");
+  $("sfoot").textContent = `Monolith ${state.app === "dev" ? "dev build" : state.app || ""}`;
+  $("sfoot").title = state.phone_servers?.length ? (state.phone_servers.includes("monolith-server") ? "Monolith Server" : "scrcpy server") : "";
   $("sname").textContent = dev ? nameOf(dev) : state.devices.length ? "Waiting for approval" : "No phone";
   $("ssub").textContent = dev ? (state.sessions[selected]?.running ? "Streaming" : "Connected") : "Waiting for USB";
 
@@ -787,6 +812,7 @@ function render() {
   $("modenote").textContent = NOTES[mode];
   $("adv").hidden = mode !== "desktop";
   $("go").disabled = !selected;
+  for (const x of document.querySelectorAll('.page[data-page="launch"] > :is(.seg, #modenote, .fields, #adv)')) x.inert = !dev;
   $("go").textContent = running ? "Stop" : mode === "desktop" ? "Start desktop" : "Start mirroring";
   $("go").classList.toggle("stop", running);
   if (wasRunning && !running && !s?.error) say("Session ended.");
@@ -808,6 +834,7 @@ function render() {
   const specs = selected ? state.specs[selected] : undefined;
   const spec = (group, k) => specs?.find((g) => g.title === group)?.rows.find((r) => r[0] === k)?.[1], get = (k) => spec("System", k);
   $("dtitle").textContent = dev ? nameOf(dev) : "Device";
+  $("dempty").hidden = !!dev;
   $("dsub").textContent = !dev ? "Connect a phone to see its specifications."
     : specs === null ? "Reading specifications…"
     : [get("Android") && "Android " + get("Android").split(" ")[0], get("One UI") && "One UI " + get("One UI"), dev.serial].filter(Boolean).join("  ·  ");
@@ -818,7 +845,7 @@ function render() {
     : (specs || []).filter((g) => g.rows.length).map((g) => el("section", {},
         el("h3", { textContent: g.title }),
         el("dl", { className: "card" }, ...g.rows.map(([k, v]) => el("div", { className: "row" },
-          el("dt", { textContent: k }), el("dd", { textContent: v }))))))));
+          el("dt", { textContent: k }), el("dd", { textContent: v, title: v }))))))));
 }
 
 /* ---------- server sync: long-poll, the server answers only when something changes ---------- */

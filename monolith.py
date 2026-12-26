@@ -423,6 +423,8 @@ class Handler(BaseHTTPRequestHandler):
                 done.append("Opening Lossless Scaling.")
             return {"ok": True, "message": "\n".join(done)}
         if act == "restore":
+            if not lsfg.settings_path():  # no LOCALAPPDATA: not Windows
+                raise ValueError("Lossless Scaling is a Windows program.")
             try:
                 return {"ok": True, "message": "Restored " + lsfg.restore(lsfg.settings_path())}
             except RuntimeError as e:

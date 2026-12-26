@@ -166,7 +166,22 @@ Radii: 6 (small chips, inputs inside rows), 8 (buttons, nav items, segmented thu
 
 ## Motion
 
-The tokens already exist in `theme.css` (`--dur-*`, `--ease-*`). Enter is slower than exit. Animate transform, opacity, filter, clip-path and box-shadow; never animate layout. One authored moment per screen: the phone reveal on connect. Everything else is a quiet 120–220ms transition. Under `prefers-reduced-motion: reduce`, show the end state immediately and let the 3D phone hold still (no idle float).
+The tokens live in `theme.css`; every `transition` and `animation` uses them, no raw durations.
+
+| Token | Value | Use |
+|---|---|---|
+| `--dur-press` | 60ms | button press down |
+| `--dur-fast` | 120ms | hover, colour, small state changes |
+| `--dur-out` | 160ms | anything leaving (with `--ease-in`) |
+| `--dur-in` | 220ms | anything entering (with `--ease-out`): page fade, toast, rows, Advanced |
+| `--dur-slow` | 320ms | larger travel: bars sliding in, switch thumb, swatch/icon lift |
+| `--ease-out` / `--ease-in` / `--ease` | `(.16,1,.3,1)` / `(.4,0,1,1)` / `(.2,0,0,1)` | enter / leave / colour |
+| `--slide` | .5rem | how far a toast, bar or row travels |
+| `--dur-spin` / `--dur-pulse` / `--dur-shimmer` | .8s / 2s / 1.4s | loops |
+
+Enter is slower than exit; no overshoot. Animate transform, opacity, filter, clip-path and box-shadow; never animate layout. Shared keyframes `fade`, `rise`, `turn` are in `theme.css`. One authored moment per screen: the phone reveal on connect (JS springs, the only thing allowed past ~400ms). The gliders and the 3D phone are JS springs too. Everything else is a quiet 120–320ms transition. A page switch is a fade in place.
+
+Under `prefers-reduced-motion: reduce` (one block at the end of `theme.css`): nothing travels, scales or loops (`--slide: 0px`, transform dropped from transitions, pulse and shimmer stop); colour and opacity still fade, in 120ms; spinners keep turning because they mean "busy". The reveal's springs shorten to a ~100ms fade, the gliders snap, and the 3D phone holds still (no idle float).
 
 ## Do's and Don'ts
 

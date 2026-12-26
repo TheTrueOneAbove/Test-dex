@@ -339,7 +339,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .reveal { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 1.4rem;
             background: var(--bg); opacity: 0; pointer-events: none; }   /* opaque, no backdrop blur: in software compositing a live blur re-composited the window on every 3D frame */
   .reveal.on { pointer-events: auto; }
-  .reveal .phone { --w: 168px; --h: 356px; --t: 16px; --r: 30px; }
+  .reveal .phone { --w: 168px; --h: 356px; --t: 16px; --r: 30px; } .reveal .phone.ultra { --w: 172px; --h: 367px; --r: 11px; }
   .reveal .stage { cursor: grab; touch-action: none; } .reveal .stage:active { cursor: grabbing; }
   .reveal h2 { margin: 0; font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: -.025em; font-weight: 650; color: var(--ink); text-align: center; text-wrap: balance; }
   .reveal p { margin: 0; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }

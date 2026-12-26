@@ -52,6 +52,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   /* one frame for every page, so the title never moves between tabs; forms keep a 720px measure inside it */
   .page { max-width: 55rem; margin-inline: auto; padding: var(--s10) var(--s8) 4rem; }
   :where(.page > :not(.hero, .specs)) { max-width: 45rem; }
+  :where(.page > h2, .page > .seg-note) { max-width: calc(45rem - 2 * var(--s4)); }   /* their 16px side margins sit inside the measure, so text ends at the group edge */
   .page:not([hidden]) { animation: fade var(--dur-in) var(--ease-out) both; }   /* tab switch: a fade in place, nothing moves */
   h1 { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: -.025em; font-weight: 650; margin: 0; text-wrap: balance; }
   .lede { color: var(--muted); margin: var(--s2) 0 var(--s12); max-width: 34rem; text-wrap: pretty; }

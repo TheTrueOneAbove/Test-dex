@@ -1,6 +1,5 @@
-/* Monolith design system: one set of tokens for every window (panel, viewer, capture).
-   Three themes swap only surfaces, lines and text; accent, type, spacing and motion are shared.
-   Picked with UI UX Pro Max ("Minimalism & Swiss", Inter, slate surfaces, subtle meaningful motion). */
+/* Monolith design system (DESIGN.md): one set of tokens for every window (panel, viewer, capture).
+   Three themes swap only surfaces, lines, shadows and text; accent, type, spacing and motion are shared. */
 
 @font-face {
   font-family: "Inter";
@@ -10,55 +9,63 @@
 
 :root {
   color-scheme: dark;
-  --accent: #2563eb; --on-accent: #fff;
-  --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+  --accent: #3b82f6; --on-accent: #fff;
+  --ok: #30d158; --warn: #ffd60a; --bad: #ff453a;
 
-  /* type: 12 / 13 / 15 / 17 / 22 / 28 */
-  --font: "Inter", system-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  /* type: caption 12 / label 13 / body 14 / headline 17 / 22 / title 28 */
+  --font: "Inter", "Segoe UI Variable Text", system-ui, "Segoe UI", sans-serif;
   --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  --fs-xs: .75rem; --fs-sm: .8125rem; --fs-md: .9375rem; --fs-lg: 1.0625rem; --fs-xl: 1.375rem; --fs-2xl: 1.75rem;
+  --fs-xs: .75rem; --fs-sm: .8125rem; --fs-md: .875rem; --fs-lg: 1.0625rem; --fs-xl: 1.375rem; --fs-2xl: 1.75rem;
 
   /* 4-pt spacing, radii */
-  --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s5: 1.25rem; --s6: 1.5rem; --s8: 2rem; --s10: 2.5rem;
+  --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s5: 1.25rem; --s6: 1.5rem; --s8: 2rem; --s10: 2.5rem; --s12: 3rem;
   --r-sm: .375rem; --r-md: .5rem; --r-lg: .75rem; --r-xl: 1rem;
+
+  /* lines and depth: depth comes from light, not outlines */
+  --hair: rgba(255, 255, 255, .06);            /* between rows inside a group */
+  --focus: 2px solid var(--accent);            /* every :focus-visible */
+  --shadow-float: 0 12px 32px -8px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .08);   /* menus, toasts, banners */
 
   /* motion: enter slower than exit, decelerate in, no overshoot outside springs */
   --dur-press: 60ms; --dur-fast: 120ms; --dur-out: 160ms; --dur-in: 220ms; --dur-slow: 320ms;
   --ease-out: cubic-bezier(.16, 1, .3, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease: cubic-bezier(.2, 0, 0, 1);
 
-  font: var(--fs-md)/1.5 var(--font);
+  font-family: var(--font);
   font-feature-settings: "cv11", "ss01", "ss03";   /* Inter: single-storey a, open digits, round quotes */
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
+body { font: 450 var(--fs-md)/1.5 var(--font); }   /* on body, not :root, so 1rem stays 16px */
 
 /* ---- themes (any element can carry data-theme: the Appearance tiles use that to preview each one) ---- */
+/* "slate" is the id JS and localStorage know; its values are neutral graphite */
 :root, [data-theme="slate"] {
-  --bg: #0f172a; --side: #0c1322; --panel: #141d31; --raised: #1b2539; --sunken: #0a1120;
-  --line: #222d44; --line-2: #33405c;
-  --ink: #f1f5f9; --muted: #9aa8bd; --faint: #8392aa;
-  --shadow: 0 1px 2px rgba(2, 6, 23, .5), 0 8px 24px -12px rgba(2, 6, 23, .7);
+  --bg: #111317; --side: #0d0f12; --panel: #191c21; --raised: #22262d; --sunken: #0b0c0f;
+  --line: rgba(255, 255, 255, .10); --line-2: rgba(255, 255, 255, .16);
+  --ink: #f5f5f7; --muted: #a1a1aa; --faint: #8a8a94;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 1px 2px rgba(0, 0, 0, .3);   /* a group */
   --glass: none;
 }
 [data-theme="black"] {
-  --bg: #000; --side: #000; --panel: #0a0a0a; --raised: #151516; --sunken: #050505;
-  --line: #1f1f21; --line-2: #2e2e31;
-  --ink: #f5f5f7; --muted: #9b9ba1; --faint: #7f7f86;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .6);
+  --bg: #000; --side: #000; --panel: #0e0e10; --raised: #1c1c1f; --sunken: #0e0e10;
+  --line: rgba(255, 255, 255, .10); --line-2: rgba(255, 255, 255, .16);
+  --ink: #f5f5f7; --muted: #a1a1aa; --faint: #8a8a94;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .05) inset;
   --glass: none;
 }
 [data-theme="glass"] {
-  --bg: #0e0e11; --side: rgba(255, 255, 255, .035); --panel: rgba(255, 255, 255, .045); --raised: rgba(255, 255, 255, .08);
-  --sunken: rgba(0, 0, 0, .35);
-  --line: rgba(255, 255, 255, .08); --line-2: rgba(255, 255, 255, .15);
-  --ink: #f4f4f5; --muted: #a6a6b0; --faint: #8d8d98;
-  --shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 12px 32px -16px rgba(0, 0, 0, .8);
+  --bg: #0e0f12; --side: rgba(255, 255, 255, .03); --panel: rgba(255, 255, 255, .05); --raised: rgba(255, 255, 255, .09);
+  --sunken: rgba(0, 0, 0, .3);
+  --line: rgba(255, 255, 255, .10); --line-2: rgba(255, 255, 255, .16);
+  --ink: #f5f5f7; --muted: #a8a8b2; --faint: #8f8f9a;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .07) inset, 0 8px 24px -12px rgba(0, 0, 0, .6);
   --glass: blur(22px) saturate(1.35);
 }
 /* glass costs GPU time: a solid version while a stream window is open, or when Windows asks for less transparency */
-html.streaming[data-theme="glass"], html.streaming [data-theme="glass"] { --glass: none; --side: #141418; --panel: #17171b; --raised: #1f1f24; }
+html.streaming[data-theme="glass"], html.streaming [data-theme="glass"] { --glass: none; --side: #121317; --panel: #18191d; --raised: #212328; }
 @media (prefers-reduced-transparency: reduce) {
-  [data-theme="glass"] { --glass: none; --side: #141418; --panel: #17171b; --raised: #1f1f24; }
+  [data-theme="glass"] { --glass: none; --side: #121317; --panel: #18191d; --raised: #212328; }
 }
 @media (prefers-contrast: more) {
-  :root, [data-theme] { --line: #5b6577; --line-2: #8a93a3; --muted: #d0d5dd; --faint: #b8bfca; }
+  :root, [data-theme] { --hair: rgba(255, 255, 255, .28); --line: rgba(255, 255, 255, .4); --line-2: rgba(255, 255, 255, .55);
+                        --muted: #d4d4d8; --faint: #bcbcc4; }
 }

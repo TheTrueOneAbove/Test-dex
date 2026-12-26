@@ -4,3 +4,4 @@ dist/
 *.spec
 server/work/
 server/out/
+.agents/skills/design-taste-frontend/assets/

@@ -199,33 +199,47 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
               animation: shimmer 1.4s var(--ease) infinite; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
-  /* Appearance */
-  .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3); }
-  .theme-tile { display: grid; gap: .55rem; padding: .55rem .55rem .7rem; border-radius: var(--r-lg); border: 0;
-                background: var(--panel); box-shadow: var(--shadow); cursor: pointer; text-align: left; color: var(--ink);
-                transition: box-shadow var(--dur-fast) var(--ease), transform var(--dur-slow) var(--ease-out); }
-  .theme-tile:hover { box-shadow: var(--shadow), 0 0 0 1px var(--line) inset; }
-  .theme-tile[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent) inset; }
-  .theme-tile .mini { position: relative; display: grid; grid-template-columns: 28% 1fr; height: 5.5rem; border-radius: var(--r-md); overflow: hidden;
-                      background: var(--bg); box-shadow: 0 0 0 1px var(--hair) inset; }
+  /* Appearance: each tile carries data-theme, so its thumbnail draws in that theme; selected = accent ring with a clear gap */
+  .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s4); }
+  .theme-tile { position: relative; display: grid; gap: .1rem; padding: 0; border: 0; background: none; cursor: pointer; text-align: center;
+                color: var(--muted); font-size: var(--fs-sm); }
+  .theme-tile::before { content: ""; position: absolute; inset: -4px -4px auto; height: calc(6rem + 8px); border-radius: calc(var(--r-md) + 4px);
+                        box-shadow: 0 0 0 2px var(--accent) inset; opacity: 0; transition: opacity var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+  .theme-tile:hover::before { opacity: 1; box-shadow: 0 0 0 2px var(--line-2) inset; }
+  .theme-tile[aria-checked="true"]::before { opacity: 1; box-shadow: 0 0 0 2px var(--accent) inset; }
+  .theme-tile:focus-visible { outline-offset: 6px; border-radius: var(--r-md); }
+  .theme-tile .mini { position: relative; display: grid; grid-template-columns: 30% 1fr; height: 6rem; margin-bottom: var(--s2); border-radius: var(--r-md);
+                      overflow: hidden; background: var(--bg); box-shadow: var(--shadow); }
+  .theme-tile .mini::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1) inset; }
   .theme-tile[data-theme="glass"] .mini { background: radial-gradient(70% 90% at 85% 10%, color-mix(in srgb, var(--accent) 40%, transparent), transparent 70%),
                                             radial-gradient(60% 80% at 10% 100%, rgba(255, 255, 255, .1), transparent 70%), var(--bg); }
   .theme-tile .mini i { display: block; }
-  .theme-tile .mini .ms { background: var(--side); box-shadow: 1px 0 0 var(--hair); padding: .45rem .35rem; display: grid; align-content: start; gap: .25rem; }
-  .theme-tile .mini .ms i { height: .3rem; border-radius: 2px; background: var(--line-2); } .theme-tile .mini .ms i:first-child { background: var(--raised); width: 70%; }
-  .theme-tile .mini .mc { padding: .5rem; display: grid; align-content: start; gap: .35rem; }
-  .theme-tile .mini .mc i { height: 1.4rem; border-radius: .3rem; background: var(--panel); }
-  .theme-tile .mini .mc i.b { width: 45%; height: .9rem; background: var(--accent); }
-  .theme-tile b { font-weight: 600; padding: 0 .2rem; } .theme-tile > b + span { font-size: var(--fs-xs); color: var(--muted); padding: 0 .2rem; margin-top: -.45rem; }
-  .swatches { display: flex; flex-wrap: wrap; gap: var(--s3); padding: var(--s5); }
-  .swatch { width: 2rem; height: 2rem; border-radius: 50%; border: 0; cursor: pointer; background: var(--c);
-            box-shadow: 0 0 0 1px rgba(255,255,255,.1) inset; transition: transform var(--dur-slow) var(--ease-out), box-shadow var(--dur-fast) var(--ease); }
+  .theme-tile .mini .ms { background: var(--side); box-shadow: 1px 0 0 var(--hair); padding: .5rem .35rem; display: grid; align-content: start; gap: .3rem; }
+  .theme-tile .mini .ms i { height: .3rem; border-radius: 2px; background: var(--line-2); width: 80%; }
+  .theme-tile .mini .ms i:first-child { height: .55rem; width: 100%; border-radius: .2rem; background: var(--raised); }
+  .theme-tile .mini .mc { padding: .55rem; display: grid; align-content: start; gap: .35rem; }
+  .theme-tile .mini .t { width: 40%; height: .3rem; border-radius: 2px; background: var(--muted); opacity: .7; }
+  .theme-tile .mini .g { position: relative; height: 2.3rem; border-radius: .3rem; box-shadow: var(--shadow); backdrop-filter: var(--glass);
+                         background: linear-gradient(var(--line-2), var(--line-2)) no-repeat .4rem .5rem / 38% .2rem,
+                                     linear-gradient(var(--line-2), var(--line-2)) no-repeat .4rem 1.6rem / 26% .2rem,
+                                     linear-gradient(var(--hair), var(--hair)) no-repeat .4rem 50% / 100% 1px, var(--panel); }
+  .theme-tile .mini .g::after { content: ""; position: absolute; right: .4rem; top: .28rem; width: 1rem; height: .6rem; border-radius: 999px;
+                                background: radial-gradient(circle at 70% 50%, #fff .2rem, transparent .22rem), var(--accent); }
+  .theme-tile .mini .b { justify-self: end; width: 34%; height: .6rem; border-radius: .2rem; background: var(--accent); }
+  .theme-tile b { font-weight: 500; color: var(--ink); } .theme-tile > b + span { font-size: var(--fs-xs); color: var(--muted); }
+  .theme-tile[aria-checked="true"] b { font-weight: 600; }
+  .swatches { display: flex; flex-wrap: wrap; gap: var(--s4); padding: var(--s5) var(--s4); }
+  .swatch { position: relative; width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 0; cursor: pointer; background: var(--c);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, .1) inset; transition: transform var(--dur-slow) var(--ease-out); }
+  .swatch::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--c) inset; opacity: 0;
+                   transition: opacity var(--dur-fast) var(--ease); pointer-events: none; }
   .swatch:hover { transform: scale(1.06); }
-  .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--c); }
-  .custom { position: relative; overflow: hidden;
-            background: conic-gradient(#ff453a, #ffd60a, #30d158, #64d2ff, #3b82f6, #bf5af2, #ff375f, #ff453a); }
-  .custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-  .preview { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); box-shadow: 0 1px 0 var(--hair) inset; }
+  .swatch[aria-pressed="true"]::after, .swatch.on::after { opacity: 1; }
+  .swatch:focus-visible, .custom:has(:focus-visible) { outline-offset: 7px; }
+  .custom { background: conic-gradient(#ff453a, #ffd60a, #30d158, #64d2ff, #3b82f6, #bf5af2, #ff375f, #ff453a); }
+  .custom:has(:focus-visible) { outline: var(--focus); }
+  .custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border-radius: 50%; outline: 0; }
+  .preview { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s4); box-shadow: 0 1px 0 var(--hair) inset; }
 
   /* toast and update banner: a floating layer at bottom centre that doesn't move the layout */
   /* centred on the content pane, not the window: --side-w is the sidebar's width */
@@ -247,7 +261,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     aside { padding: var(--s4) var(--s2); }
     .brand, .tab { font-size: 0; gap: 0; justify-content: center; padding: 0; }
     .status { justify-content: center; padding: 0; } .status > span:last-child, .side-foot { display: none; }
-    .page { padding: var(--s8) var(--s5) var(--s12); } .themes { grid-template-columns: 1fr; }
+    .page { padding: var(--s8) var(--s5) var(--s12); }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; animation-iteration-count: 1 !important; }
@@ -338,29 +352,46 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .stage > canvas.phone3d { display: block; width: 100%; height: 100%; }
 
   /* frame gen */
-  .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.4rem, 1fr)); gap: var(--s2); }
-  .preset { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; padding: .8rem .95rem; border-radius: var(--r-lg); background: var(--panel); border: 1px solid var(--line); cursor: pointer;
-            box-shadow: var(--shadow); color: var(--ink);
-            transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), transform var(--dur-slow) var(--ease-out); }
-  .preset:hover { border-color: var(--line-2); }
-  .preset[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); box-shadow: 0 0 0 1px var(--accent) inset; }
-  .preset b { display: block; font-weight: 600; } .preset span { font-size: var(--fs-xs); color: var(--muted); }
-  .preset.max b { color: #8fd014; }
-  input[type=range] { width: 100%; height: 1.25rem; accent-color: var(--accent); cursor: pointer; }
-  output { color: var(--ink); font-variant-numeric: tabular-nums; }
-  .icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s3); }
-  .icon-opt { display: grid; justify-items: center; gap: .45rem; padding: .75rem .4rem .6rem; border-radius: var(--r-lg); background: var(--panel);
-              border: 1px solid var(--line); cursor: pointer; font-size: var(--fs-xs); color: var(--muted);
-              transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-slow) var(--ease-out); }
-  .icon-opt:hover { border-color: var(--line-2); color: var(--ink); }
-  .icon-opt img { width: 3.4rem; height: 3.4rem; transition: transform var(--dur-slow) var(--ease-out); }
+  .fields > .device { cursor: default; }
+  #ls-exe-note { white-space: pre-line; overflow-wrap: anywhere; }
+  #ls-pathrow { display: flex; align-items: center; gap: var(--s3); padding: .375rem var(--s3) .375rem var(--s4);
+                background: linear-gradient(var(--hair), var(--hair)) no-repeat var(--s4) 0 / 100% 1px; }
+  #ls-path { flex: 1; min-width: 0; height: 2rem; margin-left: -.5rem; padding: 0 .5rem; border-color: transparent; background: transparent; color: var(--ink); }
+  #ls-path:focus-visible { outline-offset: -2px; }
+  .presets .device + .device { background-position: var(--s4) 0; }
+  .preset { min-height: 2.75rem; padding-block: .25rem; }
+  .preset::after { content: ""; width: calc(.75rem + 2px); margin-left: .25rem; flex: none; }   /* room for the check, so costs stay in one column */
+  .preset .tag { font-size: var(--fs-sm); color: var(--muted); }
+  #ls-note, #ls-gpu { white-space: pre-line; }
+  #ls-target { appearance: textfield; padding-right: .25rem; }
+  #ls-target::-webkit-inner-spin-button, #ls-target::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  #ls-flow { appearance: none; margin-left: auto; height: 1.25rem; background: none; cursor: pointer; }   /* --v (10–100) is set by JS */
+  #ls-flow::-webkit-slider-runnable-track { height: 4px; border-radius: 999px;
+    background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / calc((var(--v, 75) - 10) / 90 * 100%) 100%, var(--line-2); }
+  #ls-flow::-webkit-slider-thumb { appearance: none; width: 1.125rem; height: 1.125rem; margin-top: calc(2px - .5625rem); border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4), 0 0 0 .5px rgba(0, 0, 0, .1); }
+  #ls-flow-out { margin-left: 0; min-width: 2.5rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #ls-restore { margin-left: auto; }
+  .icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s2); padding: var(--s5) var(--s3) var(--s4); }
+  .icon-opt { display: grid; justify-items: center; gap: .55rem; padding: .25rem 0; border: 0; border-radius: var(--r-md); background: none; cursor: pointer;
+              font-size: var(--fs-xs); color: var(--muted); transition: color var(--dur-fast) var(--ease); }
+  .icon-opt:hover, .icon-opt[aria-checked="true"] { color: var(--ink); }
+  .icon-opt img { width: 3.25rem; height: 3.25rem; border-radius: 24%; outline: 2px solid transparent; outline-offset: 3px;
+                  transition: transform var(--dur-slow) var(--ease-out), outline-color var(--dur-fast) var(--ease); }
   .icon-opt:hover img { transform: translateY(-2px); }
-  .icon-opt[aria-checked="true"] { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent) inset; }
-  .logbox { margin: 0; height: min(60vh, 34rem); overflow: auto; padding: .85rem 1rem; border-radius: var(--r-lg); background: var(--sunken);
-            border: 1px solid var(--line); font: var(--fs-xs)/1.6 var(--mono); color: color-mix(in srgb, var(--ink) 82%, transparent);
-            white-space: pre-wrap; word-break: break-word; user-select: text; }
-  .logbox:empty::before { content: "Nothing logged yet."; color: var(--faint); }
-  .logbox .w { color: var(--warn); } .logbox .e { color: var(--bad); }
+  .icon-opt[aria-checked="true"] img { outline-color: var(--accent); }
+  /* logs: toolbar row and log in one group; lines hang-indent past "HH:MM:SS LEVEL   " (17 columns) */
+  .logs { display: grid; overflow: hidden; }
+  .logbar { display: flex; align-items: center; gap: var(--s1); min-height: 2.75rem; padding: .25rem var(--s2) .25rem var(--s4); border-bottom: 1px solid var(--hair); }
+  .logbar .check { margin: 0 auto 0 0; }
+  .logbox { margin: 0; height: max(16rem, calc(100vh - 19.5rem)); overflow: auto; padding: var(--s3) var(--s4); background: var(--sunken);
+            font: var(--fs-xs)/1.65 var(--mono); color: color-mix(in srgb, var(--ink) 85%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .logbox > span { display: block; padding-left: 17ch; text-indent: -17ch; }
+  .logbox .t { color: var(--faint); } .logbox .l { color: var(--muted); }
+  .logbox .w .l { color: var(--warn); } .logbox .e, .logbox .e .l { color: var(--bad); }
+  .logs .empty { display: none; padding: var(--s12) var(--s4); }
+  #logbox:empty { display: none; } #logbox:empty + .empty { display: grid; }
+  #log-msg { overflow-wrap: anywhere; }
   /* Capture: numbered setup steps as rows in one group (numbers neutral, not accent) */
   .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; overflow: hidden; color: var(--ink); }
   .steps li { counter-increment: s; position: relative; padding: .75rem var(--s4) .75rem 2.75rem; }   /* block, not grid: inline <b> stays in the sentence */
@@ -535,33 +566,34 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     <section class="page" data-page="lsfg" hidden>
       <h1>Frame generation</h1>
       <p class="lede">Launch your own copy of Lossless Scaling and set its frame generation from here.</p>
-      <div class="card" style="padding:1rem 1.1rem">
-        <div class="device" style="border:0;padding:0;background:none;cursor:default"><span class="dot" id="ls-dot"></span>
-          <span><span class="name" id="ls-state">Looking for Lossless Scaling…</span><span class="meta" id="ls-exe-note" style="white-space:pre-line;word-break:break-all"></span></span></div>
-        <div class="row-actions" id="ls-pathrow">
-          <input type="text" id="ls-path" placeholder="Path to LosslessScaling.exe (no Steam needed)" spellcheck="false" style="flex:1;min-width:14rem">
-          <button class="ghost" id="ls-save">Use this</button></div>
+      <h2>Lossless Scaling</h2>
+      <div class="fields">
+        <div class="device"><span class="dot" id="ls-dot"></span>
+          <span><span class="name" id="ls-state">Looking for Lossless Scaling…</span><span class="meta" id="ls-exe-note"></span></span></div>
+        <div id="ls-pathrow">
+          <input type="text" id="ls-path" placeholder="Path to LosslessScaling.exe (no Steam needed)" aria-label="Path to LosslessScaling.exe" spellcheck="false" autocomplete="off">
+          <button class="ghost small" id="ls-save">Use this</button></div>
       </div>
       <h2>Preset</h2>
-      <div class="presets" id="ls-presets"></div>
-      <p class="hint" id="ls-note"></p>
+      <div class="devices presets" id="ls-presets" role="group" aria-label="Preset"></div>
+      <p class="seg-note" id="ls-note"></p>
       <h2>Settings</h2>
-      <div class="fields three">
+      <div class="fields">
         <label>Mode<select id="ls-mode"><option value="FIXED">Fixed</option><option value="ADAPTIVE">Adaptive</option></select></label>
         <label>Multiplier<select id="ls-mult"></select></label>
         <label>Target FPS (adaptive)<input type="number" id="ls-target" min="10" max="480" step="1"></label>
-        <label>Flow scale <output id="ls-flow-out"></output><input type="range" id="ls-flow" min="10" max="100" step="5"></label>
+        <label>Flow scale <input type="range" id="ls-flow" min="10" max="100" step="5"><output id="ls-flow-out"></output></label>
         <label>Capture<select id="ls-cap"><option value="WGC">WGC (newer)</option><option value="DXGI">DXGI</option></select></label>
         <label>Upscaler<select id="ls-scale"><option value="OFF">Off</option><option value="FSR">AMD FSR</option><option value="NIS">NVIDIA NIS</option><option value="LS1">LS1</option><option value="SGSR">SGSR</option></select></label>
         <label>Profile<select id="ls-profile"></select></label>
+        <label>Performance mode (lighter model) <input type="checkbox" role="switch" id="ls-perf"></label>
       </div>
-      <label class="check"><input type="checkbox" role="switch" id="ls-perf"> Performance mode (lighter model)</label>
-      <p class="hint" id="ls-gpu"></p>
-      <div class="row-actions">
+      <p class="seg-note" id="ls-gpu"></p>
+      <div class="actions">
         <button class="primary" id="ls-apply">Apply &amp; launch</button>
         <button class="ghost" id="ls-apply-only">Apply only</button>
-        <button class="ghost" id="ls-launch">Just launch</button>
-        <button class="ghost" id="ls-restore">Undo last apply</button>
+        <button class="text" id="ls-launch">Just launch</button>
+        <button class="text" id="ls-restore">Undo last apply</button>
       </div>
       <p class="hint" id="ls-msg" role="status" aria-live="polite"></p>
     </section>
@@ -570,7 +602,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     <section class="page" data-page="appearance" hidden>
       <h1>Appearance</h1>
       <p class="lede">Pick a theme and an accent color. They apply to every Monolith window, including the stream viewer.</p>
-      <h2 style="margin-top:0">Theme</h2>
+      <h2>Theme</h2>
       <div class="themes" id="themes" role="radiogroup" aria-label="Theme"></div>
       <h2>Accent color</h2>
       <div class="card">
@@ -578,24 +610,29 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
         <div class="preview"><button class="primary" tabindex="-1">Preview</button><span class="msg">Buttons, selection and the active menu item use this color.</span></div>
       </div>
       <h2>App icon</h2>
-      <p class="hint" style="margin:-.2rem 0 .8rem">Used inside Monolith, on its windows, and on its desktop and Start menu shortcuts.</p>
-      <div class="icons" id="icons" role="radiogroup" aria-label="App icon"></div>
+      <div class="card icons" id="icons" role="radiogroup" aria-label="App icon"></div>
+      <p class="seg-note">Used inside Monolith, on its windows, and on its desktop and Start menu shortcuts.</p>
       <h2>Desktop</h2>
-      <div class="card" style="padding:1rem 1.1rem">
-        <label class="check" style="margin:0"><input type="checkbox" role="switch" id="desk"> Show Monolith on my desktop</label>
-        <p class="hint" id="desk-msg"></p>
-      </div>
+      <div class="fields"><label>Show Monolith on my desktop <input type="checkbox" role="switch" id="desk"></label></div>
+      <p class="seg-note" id="desk-msg"></p>
     </section>
 
     <!-- Logs: what Monolith did and what went wrong; written in the background, so logging never slows a stream -->
     <section class="page" data-page="logs" hidden>
       <h1>Logs</h1>
       <p class="lede">What Monolith did, and anything that went wrong. Send these when something misbehaves.</p>
-      <div class="row-actions" style="margin-bottom:.8rem">
-        <button class="ghost" id="log-copy">Copy all</button><button class="ghost" id="log-open">Open log folder</button>
-        <label class="check" style="margin:0 0 0 auto"><input type="checkbox" role="switch" id="log-follow" checked> Follow new lines</label></div>
-      <pre class="logbox" id="logbox" tabindex="0" aria-label="Log" aria-live="off"></pre>
-      <p class="hint" id="log-msg"></p>
+      <div class="card logs">
+        <div class="logbar">
+          <label class="check"><input type="checkbox" role="switch" id="log-follow" checked> Follow new lines</label>
+          <button class="text" id="log-copy" disabled>Copy all</button><button class="text" id="log-open">Open log folder</button></div>
+        <pre class="logbox" id="logbox" tabindex="0" aria-label="Log" aria-live="off"></pre>
+        <div class="empty">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+          <b>Nothing logged yet</b>
+          Lines appear here as Monolith starts, finds phones and streams.
+        </div>
+      </div>
+      <p class="seg-note" id="log-msg"></p>
     </section>
   </main>
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span></span></div>
@@ -625,6 +662,8 @@ function setAccent(hex) {
   document.documentElement.style.setProperty("--on-accent", light ? "#000" : "#fff");
   localStorage.setItem("accent", hex);
   document.querySelectorAll(".swatch").forEach((s) => s.setAttribute("aria-pressed", s.dataset.c === hex));
+  const custom = document.querySelector(".swatch.custom");   // a picked colour that isn't one of the presets
+  if (custom) { custom.classList.toggle("on", !Object.values(ACCENTS).includes(hex)); custom.style.setProperty("--c", hex); custom.firstChild.value = hex; }
 }
 $("swatches").append(...Object.entries(ACCENTS).map(([name, c]) => {
   const b = el("button", { className: "swatch", title: name, ariaLabel: name });
@@ -650,7 +689,7 @@ function setTheme(id) {
 $("themes").append(...THEMES.map(([id, name, sub]) => {
   const b = el("button", { className: "theme-tile", role: "radio", ariaLabel: name },
     el("span", { className: "mini" }, el("span", { className: "ms" }, el("i"), el("i"), el("i")),
-      el("span", { className: "mc" }, el("i"), el("i"), el("i", { className: "b" }))),
+      el("span", { className: "mc" }, el("i", { className: "t" }), el("i", { className: "g" }), el("i", { className: "b" }))),
     el("b", { textContent: name }), el("span", { textContent: sub }));
   b.dataset.theme = id; b.onclick = () => setTheme(id); return b;
 }));
@@ -826,11 +865,16 @@ async function pullLogs() {
     const r = await fetch(`/api/logs?after=${logSeq}`).then((r) => r.json()), box = $("logbox");
     if (r.lines.length) {
       const frag = document.createDocumentFragment();
-      for (const [i, line] of r.lines) { logSeq = i; frag.append(el("span", { className: /\b(ERROR|CRITICAL)\b/.test(line) ? "e" : /\bWARNING\b/.test(line) ? "w" : "", textContent: line + "\n" })); }
+      for (const [i, line] of r.lines) {
+        logSeq = i; const m = /^(\S+ )(\S+ +)([\s\S]*)$/.exec(line);   // time, level, message; text stays exactly the line (Copy all)
+        frag.append(el("span", { className: /\b(ERROR|CRITICAL)\b/.test(line) ? "e" : /\bWARNING\b/.test(line) ? "w" : "" },
+          ...(m ? [el("span", { className: "t", textContent: m[1] }), el("span", { className: "l", textContent: m[2] }), m[3] + "\n"] : [line + "\n"])));
+      }
       box.append(frag);
       while (box.childElementCount > 1000) box.firstElementChild.remove();
       if ($("log-follow").checked) box.scrollTop = box.scrollHeight;
     }
+    $("log-copy").disabled = !box.childElementCount;
     $("log-msg").textContent = `Saved in ${r.folder}`;
   } catch { /* Monolith is restarting */ }
 }
@@ -1109,7 +1153,7 @@ let ls = null, lsPreset = "balanced";
 const lsVals = () => ({ mode: $("ls-mode").value, multiplier: +$("ls-mult").value, target: +$("ls-target").value, flow: +$("ls-flow").value, perf: $("ls-perf").checked, capture: $("ls-cap").value, scaling: $("ls-scale").value });
 function lsFill(p) {
   $("ls-mode").value = p.mode; $("ls-mult").value = p.multiplier; $("ls-target").value = p.target; $("ls-flow").value = p.flow;
-  $("ls-perf").checked = p.perf; $("ls-cap").value = p.capture; $("ls-scale").value = p.scaling || "OFF"; $("ls-flow-out").textContent = p.flow + "%";
+  $("ls-perf").checked = p.perf; $("ls-cap").value = p.capture; $("ls-scale").value = p.scaling || "OFF"; $("ls-flow-out").textContent = p.flow + "%"; $("ls-flow").style.setProperty("--v", p.flow);
 }
 function lsMark() { document.querySelectorAll(".preset").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === lsPreset));
   $("ls-note").textContent = lsPreset ? `${ls.presets[lsPreset].label} · GPU cost: ${ls.presets[lsPreset].cost}. ${ls.presets[lsPreset].note}` : "Custom settings."; }
@@ -1126,7 +1170,7 @@ function lsRender() {
   $("ls-profile").replaceChildren(...(ls.profiles.length ? ls.profiles : [{ i: 0, title: "Default" }]).map((p) => el("option", { value: p.i, textContent: p.title })));
   if (!$("ls-presets").children.length) {
     $("ls-presets").replaceChildren(...Object.entries(ls.presets).map(([k, p]) => {
-      const b = el("button", { className: "preset" + (k === "jensen" ? " max" : "") }, el("b", { textContent: p.label }), el("span", { textContent: p.cost }));
+      const b = el("button", { className: "device preset" }, el("span", { className: "name", textContent: p.label }), el("span", { className: "tag", textContent: p.cost }));
       b.dataset.k = k; b.onclick = () => { lsPreset = k; lsFill(p); lsMark(); }; return b; }));
     $("ls-mult").replaceChildren(...[2, 3, 4, 5, 6, 8].map((n) => el("option", { value: n, textContent: n + "x" })));
     lsFill(ls.presets[lsPreset]);
@@ -1140,7 +1184,7 @@ async function lsPost(body, msg) {
   $("ls-msg").textContent = r.error || r.message; $("ls-msg").className = "hint" + (r.error ? " err" : ""); loadLs();
 }
 const lsBody = (extra) => ({ action: "apply", ...(lsPreset ? { preset: lsPreset } : {}), values: lsVals(), profile: +$("ls-profile").value, ...extra });
-document.addEventListener("input", (e) => { if (e.target.id?.startsWith("ls-") && !["ls-profile", "ls-path"].includes(e.target.id)) { lsPreset = null; $("ls-flow-out").textContent = $("ls-flow").value + "%"; if (ls) lsMark(); } });
+document.addEventListener("input", (e) => { if (e.target.id?.startsWith("ls-") && !["ls-profile", "ls-path"].includes(e.target.id)) { lsPreset = null; $("ls-flow-out").textContent = $("ls-flow").value + "%"; $("ls-flow").style.setProperty("--v", $("ls-flow").value); if (ls) lsMark(); } });
 $("ls-apply").onclick = () => lsPost(lsBody({ launch: true }), "Applying…");
 $("ls-apply-only").onclick = () => lsPost(lsBody(), "Applying…");
 $("ls-launch").onclick = () => lsPost({ action: "launch" }, "Starting…");

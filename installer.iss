@@ -35,7 +35,7 @@ Name: "desktopicon"; Description: "Put Monolith on the desktop"
 Source: "dist\Monolith\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-; the same file names the app's own "Show Monolith on my desktop" setting uses, so the two stay in step
+; the same file names the app's own "Shortcut on the Windows desktop" setting uses, so the two stay in step
 Name: "{userprograms}\Monolith"; Filename: "{app}\Monolith.exe"; Comment: "Your phone's desktop on your PC"
 Name: "{userdesktop}\Monolith"; Filename: "{app}\Monolith.exe"; Comment: "Your phone's desktop on your PC"; Tasks: desktopicon
 

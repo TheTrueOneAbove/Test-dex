@@ -99,7 +99,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
             background: none; border: 0; border-radius: 0; text-align: left; cursor: pointer; color: var(--ink);
             transition: background-color var(--dur-fast) var(--ease); }
   .devices .device + .device { background: linear-gradient(var(--hair), var(--hair)) no-repeat 2.25rem 0 / 100% 1px; }
-  .devices .device:hover:not(:disabled) { background-color: rgba(255, 255, 255, .03); }
+  .devices button.device:hover:not(:disabled) { background-color: rgba(255, 255, 255, .03); }
   .device[aria-pressed="true"]::after { content: ""; width: .75rem; height: .4rem; margin-left: .25rem; border: solid var(--accent);
                                         border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); flex: none; }
   .device:disabled { cursor: default; }
@@ -165,7 +165,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .primary:disabled, .ghost:disabled, .text:disabled { opacity: .4; cursor: not-allowed; }
   .ghost.small { height: 1.75rem; padding: 0 .625rem; }
   .msg { font-size: var(--fs-sm); color: var(--muted); white-space: pre-wrap; }
-  .msg.err, .hint.err { color: var(--bad); }
+  .msg.err, .hint.err, .seg-note.err { color: var(--bad); }
   .busy::after { content: ""; width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
                  animation: turn .7s linear infinite; }
   @keyframes turn { to { transform: rotate(360deg); } }
@@ -348,10 +348,21 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
             white-space: pre-wrap; word-break: break-word; user-select: text; }
   .logbox:empty::before { content: "Nothing logged yet."; color: var(--faint); }
   .logbox .w { color: var(--warn); } .logbox .e { color: var(--bad); }
-  .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: .7rem; color: var(--ink); }
-  .steps li { counter-increment: s; position: relative; padding-left: 2.2rem; }   /* block, not grid: inline <b> stays in the sentence */
-  .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; font-size: var(--fs-xs); font-weight: 600;
-                      color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-variant-numeric: tabular-nums; }
+  /* Capture: numbered setup steps as rows in one group (numbers neutral, not accent) */
+  .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; overflow: hidden; color: var(--ink); }
+  .steps li { counter-increment: s; position: relative; padding: .75rem var(--s4) .75rem 2.75rem; }   /* block, not grid: inline <b> stays in the sentence */
+  .steps li + li { background: linear-gradient(var(--hair), var(--hair)) no-repeat 2.75rem 0 / 100% 1px; }
+  .steps li::before { content: counter(s); position: absolute; left: var(--s4); top: .75rem; color: var(--faint); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .steps b { font-weight: 600; white-space: nowrap; }
+  /* a group's last row holding its buttons (Capture: Pair, Connect) */
+  .fields > .foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); min-height: 2.75rem; padding: .375rem var(--s4);
+                    background: linear-gradient(var(--hair), var(--hair)) no-repeat var(--s4) 0 / 100% 1px; }
+  .fields > .foot .msg { margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
+  .fields > .foot button { flex: none; }
+  .fields + .fields { margin-top: var(--s3); }
+  /* Saved: rows hold their own buttons, so the row itself isn't clickable */
+  div.device { cursor: default; }
+  #sv-this > span:nth-child(2), #sv-list .device > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .hint { font-size: var(--fs-sm); color: var(--muted); margin: .6rem 0 0; white-space: pre-line; }
   .row-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s5); }
 </style>
@@ -459,42 +470,51 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     <section class="page" data-page="capture" hidden>
       <h1>Capture card</h1>
       <p class="lede">Show the phone's DeX straight from its HDMI output. Nothing is encoded or streamed, so the picture runs at the card's full frame rate.</p>
-      <div class="card" style="padding:1.1rem 1.3rem">
-        <ol class="steps">
-          <li>Plug a USB-C hub (or adapter) that has HDMI into the phone. Charge it through the hub's power port if it has one.</li>
-          <li>Connect the hub's HDMI to the capture card's <b>HDMI IN</b> with a normal HDMI cable.</li>
-          <li>Plug the card into a <b>USB 3.0</b> port on this PC (usually blue).</li>
-          <li>On the phone, turn on Samsung DeX and set the external screen to <b>1920 × 1080</b>.</li>
-        </ol>
-        <div class="row-actions"><button class="primary" id="cap">Open capture viewer</button></div>
-        <p class="hint">The viewer picks the card for you (not your webcam) and plays only the card's own audio. It says if the card is delivering under 50 fps.
-          Pick a resolution in the viewer's top bar; DeX looks sharpest when its external screen is set to the same one.</p>
-      </div>
+
+      <h2>Connect the card</h2>
+      <ol class="steps card">
+        <li>Plug a USB-C hub or adapter with HDMI into the phone. If the hub has a power port, charge the phone through it.</li>
+        <li>Connect the hub's HDMI to the card's <b>HDMI IN</b> with a normal HDMI cable.</li>
+        <li>Plug the card into a <b>USB 3.0</b> port on this PC (usually blue).</li>
+        <li>On the phone, turn on Samsung DeX and set the external screen to <b>1920 × 1080</b>.</li>
+      </ol>
+      <p class="seg-note">The viewer picks the card, not your webcam, plays only the card's audio, and tells you if the card delivers under 50 fps. DeX looks sharpest when its external screen matches the resolution picked in the viewer.</p>
+      <div class="actions"><button class="primary" id="cap">Open capture viewer</button></div>
+
       <h2>Keyboard &amp; mouse</h2>
       <div class="fields"><label>Send to the phone
-          <select id="cap-input"><option value="kbm">Keyboard &amp; mouse</option><option value="kb">Keyboard only (the mouse is plugged into the phone)</option><option value="mouse">Mouse only (the keyboard is plugged into the phone)</option></select></label></div>
-      <p class="hint" style="margin:.5rem var(--s4) var(--s4)">Esc goes to the phone, once per press. To get your mouse back, hold Esc for 5 seconds or press the Windows key.</p>
-      <div class="card" style="padding:1.1rem 1.3rem">
-        <p class="hint" style="margin-top:0">The viewer sends this PC's keyboard and mouse to the phone (as a real keyboard and mouse, so DeX shows its own cursor).
-          It needs adb: a USB cable from the phone to this PC, or wireless debugging. With only the hub plugged into the phone, pair it over Wi-Fi once:
-          on the phone, <b>Developer options → Wireless debugging → Pair device with pairing code</b>.</p>
-        <div class="row-actions">
-          <input type="text" id="wf-pair" placeholder="IP address &amp; port, e.g. 192.168.1.20:37123" spellcheck="false" style="flex:1;min-width:12rem">
-          <input type="text" id="wf-code" placeholder="6-digit code" inputmode="numeric" maxlength="6" spellcheck="false" style="width:8rem">
-          <button class="ghost" id="wf-pair-go">Pair</button></div>
-        <div class="row-actions">
-          <input type="text" id="wf-addr" placeholder="Then the IP address &amp; port on the Wireless debugging screen" spellcheck="false" style="flex:1;min-width:12rem">
-          <button class="ghost" id="wf-connect">Connect</button></div>
-        <p class="hint" id="wf-msg" aria-live="polite"></p>
+          <select id="cap-input"><option value="kbm">Keyboard &amp; mouse</option><option value="kb">Keyboard only</option><option value="mouse">Mouse only</option></select></label></div>
+      <p class="seg-note">Keyboard only or mouse only is for when the other one is plugged into the phone. Esc goes to the phone; to get your mouse back, hold Esc for 5 seconds or press the Windows key.</p>
+
+      <h2>Wireless debugging</h2>
+      <div class="fields">
+        <label>Pairing address <input type="text" id="wf-pair" placeholder="192.168.1.20:37123" spellcheck="false" autocomplete="off"></label>
+        <label>Pairing code <input type="text" id="wf-code" placeholder="6 digits" inputmode="numeric" maxlength="6" spellcheck="false" autocomplete="off"></label>
+        <div class="foot"><button class="ghost small" id="wf-pair-go">Pair</button></div>
       </div>
+      <div class="fields" id="wf-conn">
+        <label>Connection address <input type="text" id="wf-addr" placeholder="192.168.1.20:41255" spellcheck="false" autocomplete="off"></label>
+        <div class="foot"><span class="msg" id="wf-msg" role="status" aria-live="polite"></span><button class="ghost small" id="wf-connect">Connect</button></div>
+      </div>
+      <p class="seg-note">Keyboard and mouse go over adb: a USB cable from the phone to this PC, or Wi-Fi. For Wi-Fi, pair once: on the phone, open Settings › Developer options › Wireless debugging › Pair device with pairing code. Then connect with the address on the Wireless debugging screen.</p>
     </section>
 
     <!-- Saved devices -->
     <section class="page" data-page="saved" hidden>
       <h1>Saved devices</h1>
       <p class="lede">Keep each phone's launch settings and frame-gen preset. They load by themselves when that phone connects.</p>
-      <div class="row-actions" style="margin:0 0 1rem"><button class="primary" id="sv-save" disabled>Save this phone's setup</button><span class="hint" id="sv-msg" style="margin:0"></span></div>
+      <h2>This phone</h2>
+      <div class="devices"><div class="device" id="sv-this"><span class="dot" id="sv-dot"></span>
+        <span><span class="name" id="sv-name">No phone connected</span><span class="meta" id="sv-sub">Connect a phone to save its setup.</span></span>
+        <button class="primary" id="sv-save" disabled>Save setup</button></div></div>
+      <p class="seg-note err" id="sv-msg" role="status" aria-live="polite"></p>
+      <h2>Saved phones</h2>
       <div class="devices" id="sv-list"></div>
+      <div class="empty" id="sv-empty">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>
+        <b>No saved phones</b>
+        Save a phone's setup here and it loads by itself the next time that phone connects.
+      </div>
     </section>
 
     <!-- Frame generation (Lossless Scaling) -->
@@ -770,15 +790,19 @@ $("go").onclick = async () => {
 };
 
 // wireless debugging: pair once, then connect (the phone shows a different port for each)
-async function wifi(body, busy) {
-  $("wf-msg").textContent = busy;
+async function wifi(body, busy, btn) {
+  const m = $("wf-msg"), both = [$("wf-pair-go"), $("wf-connect")];
+  btn.before(m);   // the status sits beside the button that was pressed
+  m.textContent = busy; m.classList.remove("err"); both.forEach((b) => b.disabled = true); btn.classList.add("busy");
   try {
     const r = await fetch("/api/adb", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
-    $("wf-msg").textContent = r.error || (r.ok ? (body.action === "pair" ? "Paired. Now connect with the address on the Wireless debugging screen." : "Connected. Open the capture viewer.") : r.text || "That didn't work.");
-  } catch { $("wf-msg").textContent = "Monolith isn't answering."; }
+    m.textContent = r.error || (r.ok ? (body.action === "pair" ? "Paired. Now connect with the address on the Wireless debugging screen." : "Connected. Open the capture viewer.") : r.text || "That didn't work.");
+    m.classList.toggle("err", !r.ok);
+  } catch { m.textContent = "Monolith isn't answering."; m.classList.add("err"); }
+  finally { both.forEach((b) => b.disabled = false); btn.classList.remove("busy"); }
 }
-$("wf-pair-go").onclick = () => wifi({ action: "pair", addr: $("wf-pair").value, code: $("wf-code").value }, "Pairing…");
-$("wf-connect").onclick = () => wifi({ action: "connect", addr: $("wf-addr").value }, "Connecting…");
+$("wf-pair-go").onclick = (e) => wifi({ action: "pair", addr: $("wf-pair").value, code: $("wf-code").value }, "Pairing…", e.currentTarget);
+$("wf-connect").onclick = (e) => wifi({ action: "connect", addr: $("wf-addr").value }, "Connecting…", e.currentTarget);
 // Logs tab: fetches only lines it hasn't got, only while the tab is open; the page keeps at most 1000 lines
 let logSeq = 0, logTimer = 0;
 async function pullLogs() {
@@ -1093,24 +1117,30 @@ function applyOptions(o, preset) {
 function renderSaved() {
   const dev = state.devices.find((d) => d.serial === selected && d.state === "device");
   $("sv-save").disabled = !dev;
+  $("sv-dot").className = "dot" + (dev ? " ok" : "");
+  $("sv-name").textContent = dev ? nameOf(dev) : "No phone connected";
+  $("sv-sub").textContent = !dev ? "Connect a phone to save its setup." : saved[dev.serial] ? "Saved. Save again to replace it with your current settings." : "Saves the Desktop and Frame gen settings you have now.";
   const rows = Object.entries(saved);
-  $("sv-list").replaceChildren(...(rows.length ? rows.map(([serial, d]) => {
+  $("sv-empty").hidden = rows.length > 0;
+  $("sv-list").replaceChildren(...rows.map(([serial, d]) => {
     const o = d.options, live = state.devices.some((x) => x.serial === serial && x.state === "device");
-    const card = el("div", { className: "device", style: "cursor:default" }, el("span", { className: "dot " + (live ? "ok" : "") }),
+    const card = el("div", { className: "device" }, el("span", { className: "dot " + (live ? "ok" : "") }),
       el("span", {}, el("span", { className: "name", textContent: d.name }),
         el("span", { className: "meta", textContent: `${o.mode === "mirror" ? "Mirror" : "Desktop"} · ${o.res || "—"} · ${o.fps} fps · ${o.bitrate === "auto" ? "auto bitrate" : o.bitrate + " Mbps"}${d.preset ? " · " + (ls?.presets[d.preset]?.label || d.preset) + " frame gen" : ""}` })));
-    const load = el("button", { className: "ghost", textContent: "Load", style: "margin-left:auto" }), del = el("button", { className: "ghost", textContent: "Delete" });
+    if (live) card.append(el("span", { className: "chip", textContent: "Connected" }));
+    const load = el("button", { className: "ghost small", textContent: "Load", ariaLabel: `Load ${d.name}'s setup` }),
+          del = el("button", { className: "ghost small danger", textContent: "Delete", ariaLabel: `Delete ${d.name}` });
     load.onclick = () => { applyOptions(o, d.preset); toast(`Loaded ${d.name}'s setup`); };
     del.onclick = async () => { saved = (await savedPost({ action: "delete", serial })).devices; renderSaved(); };
     card.append(load, del); return card;
-  }) : [el("p", { className: "hint", textContent: "Nothing saved yet. Connect a phone, set it up, and press Save." })]));
+  }));
 }
 const savedPost = (b) => fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json());
 async function loadSaved() { saved = (await fetch("/api/devices").then((r) => r.json())).devices; renderSaved(); }
 $("sv-save").onclick = async () => {
   const dev = state.devices.find((d) => d.serial === selected);
   const r = await savedPost({ action: "save", serial: selected, name: nameOf(dev), options: curOptions(), preset: lsPreset });
-  if (r.error) $("sv-msg").textContent = r.error; else toast("Saved this phone's setup"); if (r.devices) saved = r.devices; renderSaved();
+  $("sv-msg").textContent = r.error || ""; if (!r.error) toast("Saved this phone's setup"); if (r.devices) saved = r.devices; renderSaved();
 };
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => t.dataset.tab === "saved" && loadSaved()));
 // a saved phone loads its own settings the first time it connects

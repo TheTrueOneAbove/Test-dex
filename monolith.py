@@ -316,6 +316,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, THEME, "text/css; charset=utf-8")
         elif url.path == "/fonts/InterVariable.woff2":
             self.send(200, FONT.read_bytes(), "font/woff2")
+        elif re.fullmatch(r"/(?:vendor/)?[\w-]+(?:\.[\w-]+)*\.js", url.path) and (ASSETS / url.path[1:]).is_file():
+            self.send(200, (ASSETS / url.path[1:]).read_bytes(), "text/javascript; charset=utf-8")  # explicit type: Windows' registry MIME can break modules
         elif url.path in ("/icon.png", "/favicon.ico"):
             self.send(200, (ICONS_DIR / f"{current_icon()}.png").read_bytes(), "image/png")
         elif re.fullmatch(r"/icons/(\w+)\.png", url.path) and url.path[7:-4] in ICON_IDS:

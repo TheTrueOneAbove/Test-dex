@@ -80,6 +80,7 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   @media (max-width: 600px) { #msg { padding: var(--s8) var(--s6); } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } button:active { transform: none; } }
   @media (prefers-reduced-transparency: reduce) { #bar { background: var(--bg); backdrop-filter: none; } }
+  @media (forced-colors: active) { #bar, #bar select, #full { border: 1px solid ButtonText; } }
 </style></head>
 <body>
 <video id="v" autoplay playsinline></video>
@@ -258,6 +259,7 @@ $("res").onchange = async (e) => { localStorage.setItem("capRes", e.target.value
   c && open(c, mics).catch((x) => x.name === "NotReadableError" ? say(...why(x)) : say("The card can't do that resolution", String(x.message || x))); };
 $("tap").onclick = () => v.play().then(() => $("tap").hidden = true);
 // in full screen, keyboard lock keeps Esc for the phone (browser fallback; Monolith's own window swallows Esc in native.py)
+$("full").addEventListener("click", (e) => { if (e.detail) e.currentTarget.blur(); });   // after a mouse click, typing goes back to the phone
 $("full").onclick = () => window.pywebview?.api ? window.pywebview.api.toggle_fullscreen()   // Monolith's own window
   : document.fullscreenElement ? document.exitFullscreen()
   : document.documentElement.requestFullscreen().then(() => ws && navigator.keyboard?.lock?.(["Escape"])).catch(() => {});
@@ -296,7 +298,7 @@ window.monolithEsc = (down) => {
   escT = setTimeout(() => document.exitPointerLock?.(), 5000);
 };
 function onKey(e, down) {
-  if (e.target.tagName === "SELECT" || e.target.closest?.("#msg")) return;
+  if (e.target.closest?.("#bar, #msg")) return;   // Tab, Enter and Space work in the bar instead of reaching the phone
   if (e.code === "Escape") { if (ws?.readyState === 1) e.preventDefault(); return monolithEsc(down); }
   if (ws?.readyState !== 1 || mode() === "mouse") return;
   const bit = MOD[e.code], u = HID[e.code];

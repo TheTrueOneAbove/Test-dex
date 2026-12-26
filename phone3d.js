@@ -26,15 +26,18 @@ function rrect(w, h, r, x = 0, y = 0, shape = new Shape()) {
 }
 // A bevelled slab: outer size w x h, thickness `depth` from z=0 to z=depth, edges rounded by `bevel`.
 // ExtrudeGeometry grows the outline by the bevel, so the outline is drawn that much smaller.
-function slab(w, h, r, depth, bevel, { x = 0, y = 0, seg = 5 } = {}) {
+// seg 1 gives a flat 45deg chamfer (needs a crease below 45deg to stay sharp); bow [kx, ky] tilts the cap normals
+// outward per mm from the centre, so a flat glass face shades like a faint dome and reflections sweep instead of flashing.
+function slab(w, h, r, depth, bevel, { x = 0, y = 0, seg = 5, bow = null } = {}) {
   const b = Math.min(bevel, depth / 2 - 1e-3, w / 2 - 1e-3, h / 2 - 1e-3);
   const radii = (Array.isArray(r) ? r : [r, r, r, r]).map((v) => Math.max(1e-3, v - b));
   const g = new ExtrudeGeometry(rrect(w - 2 * b, h - 2 * b, radii, x, y), {
     depth: depth - 2 * b, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelSegments: seg, curveSegments: 20 });
   g.translate(0, 0, b);
-  toCreasedNormals(g, Math.PI / 4);   // smooth the bevels and the rounded corners (metal shows every facet)...
-  const n = g.attributes.normal, cap = g.groups[0];   // ...but keep the big flat faces perfectly flat
-  for (let i = cap.start; i < cap.start + cap.count; i++) n.setXYZ(i, 0, 0, Math.sign(g.attributes.position.getZ(i) - depth / 2) || 1);
+  toCreasedNormals(g, seg === 1 ? Math.PI / 6 : Math.PI / 4);   // smooth the bevels and the rounded corners (metal shows every facet)...
+  const n = g.attributes.normal, p = g.attributes.position, cap = g.groups[0], [kx, ky] = bow || [0, 0];   // ...but set the caps' normals
+  for (let i = cap.start; i < cap.start + cap.count; i++) n.setXYZ(i, kx * (p.getX(i) - x), ky * (p.getY(i) - y), Math.sign(p.getZ(i) - depth / 2) || 1);
+  g.normalizeNormals();
   return g;
 }
 // a lathe around the z axis from [radius, height] points
@@ -49,14 +52,17 @@ function metalColor(c) { const col = C(c), hsl = {}; col.getHSL(hsl); if (hsl.l 
 function materials(colors) {
   const frame = metalColor(colors.frame), back = C(colors.back);
   const mats = {
-    frame: new MeshPhysicalMaterial({ color: frame, metalness: 1, roughness: colors.titanium ? .32 : .2 }),
-    back: new MeshPhysicalMaterial({ color: back, metalness: 0, roughness: colors.matte ? .55 : .34, specularIntensity: .5, clearcoat: .7, clearcoatRoughness: colors.matte ? .3 : .06 }),
-    screen: new MeshPhysicalMaterial({ color: 0x030305, metalness: 0, roughness: .06, clearcoat: 1, clearcoatRoughness: .02 }),
+    frame: new MeshStandardMaterial({ color: frame, metalness: 1, roughness: colors.titanium ? .26 : .14 }),
+    // frosted (or gloss) glass with no clearcoat: one soft lobe, so the rim lights lay a broad sheen, and it's cheaper
+    back: new MeshPhysicalMaterial({ color: back, metalness: 0, roughness: colors.matte ? .42 : .22, specularIntensity: .7 }),
+    // the front: an off OLED (deep, glossy) inside a bezel band that's a touch lighter and less glossy
+    screen: new MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: .05, specularIntensity: .9 }),
+    bezel: new MeshPhysicalMaterial({ color: 0x17181c, metalness: 0, roughness: .3, specularIntensity: .7 }),
     blackGlass: new MeshPhysicalMaterial({ color: 0x050506, metalness: 0, roughness: .12, clearcoat: 1, clearcoatRoughness: .04 }),
-    black: new MeshStandardMaterial({ color: 0x050506, roughness: .7 }),
+    black: new MeshStandardMaterial({ color: 0x010101, roughness: .9 }),
     ring: new MeshPhysicalMaterial({ color: colors.ring ? metalColor(colors.ring) : C(0xc9ccd1), metalness: 1, roughness: .16 }),
     darkRing: new MeshPhysicalMaterial({ color: C(0x2a2b2f), metalness: 1, roughness: .25 }),
-    lensGlass: new MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: .02, transparent: true, opacity: .5, depthWrite: false, clearcoat: 1 }),
+    lensGlass: new MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: .03, transparent: true, opacity: .45, depthWrite: false }),
     element: new MeshPhysicalMaterial({ color: 0x0a0d16, metalness: .4, roughness: .1, iridescence: .55, iridescenceIOR: 1.5, iridescenceThicknessMinimum: 240, iridescenceThicknessMaximum: 380 }),
     flash: new MeshPhysicalMaterial({ color: 0xf3e9c8, roughness: .45, emissive: 0x2a2416 }),
     shadow: null,
@@ -73,8 +79,10 @@ function lens(m, d, { lift = 1.4, ring = m.ring, tele = false } = {}) {
   const er = ri * (tele ? .42 : .66);   // a telephoto shows a much smaller window of glass inside the same ring
   const cap = new Mesh(new SphereGeometry(er * 1.6, 40, 12, 0, Math.PI * 2, 0, Math.asin(1 / 1.6)).rotateX(Math.PI / 2), m.element);
   cap.position.z = lift - 1.05 - er * 1.6 * Math.cos(Math.asin(1 / 1.6)); g.add(cap);
-  const bezel = new Mesh(new TorusGeometry(er, Math.max(.12, er * .07), 8, 48), m.darkRing); bezel.position.z = lift - 1.05; g.add(bezel);
-  const glass = new Mesh(new CircleGeometry(ri, 48), m.lensGlass); glass.position.z = lift - .22; glass.renderOrder = 1; g.add(glass);
+  const bezel = new Mesh(new TorusGeometry(er, Math.max(.1, er * .05), 8, 48), m.ring); bezel.position.z = lift - 1.05; g.add(bezel);
+  // a shallow domed cover: the softboxes show as curved glints instead of one flat tone
+  const dome = []; for (let i = 0; i <= 6; i++) { const q = 1 - i / 6; dome.push([ri * q, .3 * (1 - q * q)]); }
+  const glass = new Mesh(lathe(dome), m.lensGlass); glass.position.z = lift - .5; glass.renderOrder = 1; g.add(glass);
   return g;
 }
 function flash(m, d = 3.6, lift = .5) {
@@ -112,8 +120,9 @@ function specOf(info) {
     const v = info.tier !== "base" ? info.tier : /\+/.test(name) ? "plus" : /\bFE\b/.test(name) ? "fe" : "base";
     const [h, w, t] = g[v] || g.base, ultra = info.tier === "ultra";
     const boxy = ultra && info.gen >= 22 && info.gen <= 24;
+    // S22-S24 Ultra: flat sides, tight corners and a crisp chamfer; the others have rounder corners and sides
     return { h, w, t, r: boxy ? w * .055 : ultra ? w * .125 : info.tier === "edge" ? w * .14 : w * .15,
-      bevel: info.gen === 21 || (ultra && info.gen < 24) ? 1.1 : .55, spen: ultra && info.gen >= 22, buttons: "samsung" };
+      bevel: boxy ? .55 : info.gen === 21 ? 1.6 : info.gen <= 23 ? 1.4 : .9, seg: boxy ? 1 : 5, spen: ultra && info.gen >= 22, buttons: "samsung" };
   }
   if (info.brand === "pixel") {
     const g = PIXEL[info.gen] || PIXEL[9];
@@ -126,16 +135,19 @@ function specOf(info) {
 
 function buildBody(m, spec) {
   const { w, h, t, r, bevel } = spec, body = new Group();
-  body.add(new Mesh(slab(w, h, r, t, bevel), m.frame)).children[0].position.z = -t / 2;
+  body.add(new Mesh(slab(w, h, r, t, bevel, { seg: spec.seg }), m.frame)).children[0].position.z = -t / 2;
   // glass faces sit just inside the frame's rounded edge
-  const inset = bevel * .55 + .15, gt = .5;
-  const front = new Mesh(slab(w - 2 * inset, h - 2 * inset, r - inset, gt, .22), m.screen);
+  const inset = bevel * .55 + .15, gt = .5, gw = w - 2 * inset, gh = h - 2 * inset, bow = [.1 / (gw / 2), .1 / (gh / 2)];
+  const front = new Mesh(slab(gw, gh, r - inset, gt, .22, { bow }), m.bezel);
   front.position.z = t / 2 - gt + .08; body.add(front);
-  const back = new Mesh(slab(w - 2 * inset, h - 2 * inset, r - inset, gt, .22), m.back);
+  // the display itself, a thin bezel in from the glass edge
+  const bz = 1.5, screen = new Mesh(slab(gw - 2 * bz, gh - 2 * bz, r - inset - bz, .02, 0, { bow }), m.screen);
+  screen.position.z = t / 2 + .08; body.add(screen);
+  const back = new Mesh(slab(gw, gh, r - inset, gt, .22, { bow }), m.back);
   back.position.z = -t / 2 - .08; body.add(back);
   // front camera: a punch hole near the top
-  const hole = new Mesh(new CircleGeometry(1.45, 32), m.black); hole.position.set(0, h / 2 - 5.2, t / 2 + .09); body.add(hole);
-  const holeRing = new Mesh(new TorusGeometry(1.6, .14, 6, 32), m.darkRing); holeRing.position.copy(hole.position); body.add(holeRing);
+  const hole = new Mesh(new CircleGeometry(1.45, 32), m.black); hole.position.set(0, h / 2 - 5.2, t / 2 + .11); body.add(hole);
+  const holeRing = new Mesh(new TorusGeometry(1.55, .1, 6, 32), m.ring); holeRing.position.copy(hole.position); body.add(holeRing);
   // side keys on the right as you face the screen: Samsung has volume above power, Pixel power above volume
   const key = (y, len) => { const k = new Mesh(slab(t * .42, len, t * .2, .7, .3), m.frame); k.rotation.y = Math.PI / 2; k.position.set(w / 2 - .25, y, 0); body.add(k); };
   if (spec.buttons === "samsung") { key(h / 2 - 38, 22); key(h / 2 - 58, 10); } else { key(h / 2 - 34, 11); key(h / 2 - 54, 22); }
@@ -226,7 +238,7 @@ function studio(renderer) {
   panel(3, 22, 3.5, 12, 2, -6, -Math.PI / 1.7);                // rim strip, back right
   panel(2.4, 22, 5, 12, 2, 7, -Math.PI / 2.6);               // fill strip, front right
   panel(3, 22, 3.5, -12, 2, -8, Math.PI / 1.6);                // rim strip, back left
-  panel(24, 8, .35, 0, 3, 19.5, Math.PI);                    // dim wall behind the camera
+  panel(24, 30, .45, 0, 3, 19.5, Math.PI);                   // dim wall behind the camera (full height: its edge would draw a line across the screen)
   // a big graded card low in front: at rest the glass back mirrors it, so the back reads as a soft light-to-dark sweep
   const gc = document.createElement("canvas"); gc.width = 4; gc.height = 256;
   const gx = gc.getContext("2d"), gg = gx.createLinearGradient(0, 0, 0, 256);
@@ -272,11 +284,12 @@ function dispose3(obj) { obj.traverse((o) => { o.geometry?.dispose(); if (o.mate
 function draw(v) {
   if (!v.ready || !v.visible || dead) return;
   for (const o of views) if (o !== v && o.exclusive && o.visible && o.ready) { v.dirty = true; return; }   // the reveal covers the hero
-  // always 2x and let the canvas downscale: at 1x the glass/frame seam is jagged
-  const dpr = 2, W = Math.max(1, Math.round(v.host.clientWidth * dpr)), H = Math.max(1, Math.round(v.host.clientHeight * dpr));
+  // supersample (the glass/frame seam is jagged at 1x) up to ~170k pixels, which keeps a software-GL draw near 20ms
+  const cw = v.host.clientWidth, ch = v.host.clientHeight, dpr = Math.min(2, Math.max(1, Math.sqrt(170000 / Math.max(1, cw * ch))));
+  const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
   if (v.canvas.width !== W || v.canvas.height !== H) { v.canvas.width = W; v.canvas.height = H; v.camera.aspect = W / H; v.camera.updateProjectionMatrix(); }
   const size = R.getSize(new Vector2());
-  if (size.x < W || size.y < H) R.setSize(Math.max(size.x, W), Math.max(size.y, H), false);
+  if (size.x !== W || size.y !== H) R.setSize(W, H, false);   // exact size: a leftover big buffer costs every small draw
   const CH = R.domElement.height;
   R.setViewport(0, 0, W, H); R.setScissor(0, 0, W, H); R.setScissorTest(true);
   const t0 = performance.now();

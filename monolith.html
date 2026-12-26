@@ -20,7 +20,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   ::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
   * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .16) transparent; }
 
-  .app { display: grid; grid-template-columns: 14.5rem 1fr; height: 100%; position: relative; z-index: 1; }
+  :root { --side-w: 14.5rem; }
+  .app { display: grid; grid-template-columns: var(--side-w) 1fr; height: 100%; position: relative; z-index: 1; }
 
   /* ---- sidebar ---- */
   aside { display: flex; flex-direction: column; padding: var(--s4) var(--s3); background: var(--side);
@@ -187,13 +188,13 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   code { font: var(--fs-xs) var(--mono); background: rgba(0, 0, 0, .3); padding: .15em .45em; border-radius: var(--r-sm); color: var(--ink); white-space: nowrap; }
 
   /* Device specs */
-  .specs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--s4); }
-  .specs .card { padding: .25rem var(--s4); }
-  .specs h3 { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); margin: .75rem 0 .25rem; }
-  .specs dl { margin: 0; }
-  .specs .row { display: flex; justify-content: space-between; gap: 1rem; padding: .625rem 0; border-top: 1px solid var(--hair); }
-  .specs .row:first-child { border-top: 0; }
-  .specs dt { color: var(--muted); } .specs dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  /* Device specs: groups of 44px rows like everywhere else, the heading above its group */
+  .specs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--s8) var(--s6); align-items: start; }
+  .specs h3 { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); margin: 0 var(--s4) var(--s2); }
+  .specs dl { margin: 0; display: grid; overflow: hidden; }
+  .specs .row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 2.75rem; padding: .5rem var(--s4); }
+  .specs .row + .row { background: linear-gradient(var(--hair), var(--hair)) no-repeat var(--s4) 0 / 100% 1px; }
+  .specs dt { flex: none; } .specs dd { margin: 0; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .skeleton { height: 12rem; background: linear-gradient(90deg, var(--panel) 30%, var(--raised) 50%, var(--panel) 70%) 0 0/300% 100%;
               animation: shimmer 1.4s var(--ease) infinite; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
@@ -227,7 +228,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .preview { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); box-shadow: 0 1px 0 var(--hair) inset; }
 
   /* toast and update banner: a floating layer at bottom centre that doesn't move the layout */
-  .toast { position: fixed; left: 50%; bottom: var(--s6); z-index: 60; display: flex; align-items: center; gap: .55rem; padding: .625rem var(--s4);
+  /* centred on the content pane, not the window: --side-w is the sidebar's width */
+  .toast { position: fixed; left: calc(50% + var(--side-w) / 2); bottom: var(--s6); z-index: 60; display: flex; align-items: center; gap: .55rem; padding: .625rem var(--s4);
            border-radius: var(--r-lg); background: var(--raised); color: var(--ink); font-size: var(--fs-md); font-weight: 500;
            box-shadow: var(--shadow-float); transform: translate(-50%, .75rem); opacity: 0;
            backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6);
@@ -237,11 +239,11 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .toast.err svg { display: none; } .toast.err { color: var(--bad); }
   body:has(#update.on) #toast { bottom: calc(var(--s6) + 3.75rem); }   /* both showing: stack, don't overlap */
   body:has(#update.on) .page { padding-bottom: 8rem; }
-  .toast[hidden] { display: none; } .toast.update.on { pointer-events: auto; } .toast.update { padding: .375rem .375rem .375rem var(--s4); }
+  .toast[hidden] { display: none; } .toast.update.on { pointer-events: auto; } .toast.update { padding: .375rem .375rem .375rem var(--s4); white-space: nowrap; }
 
   /* narrow windows: the sidebar becomes an icon rail (labels stay in the accessibility tree, titles give tooltips) */
   @media (max-width: 47.5rem) {
-    .app { grid-template-columns: 3.5rem 1fr; }
+    :root { --side-w: 3.5rem; }
     aside { padding: var(--s4) var(--s2); }
     .brand, .tab { font-size: 0; gap: 0; justify-content: center; padding: 0; }
     .status { justify-content: center; padding: 0; } .status > span:last-child, .side-foot { display: none; }
@@ -256,7 +258,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   [data-theme="glass"] body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
     background: radial-gradient(45% 50% at 90% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
                 radial-gradient(40% 45% at 0% 100%, rgba(255, 255, 255, .06), transparent 70%); }
-  @media (prefers-reduced-transparency: reduce) { .reveal { backdrop-filter: none !important; background: #000; } }
+  @media (prefers-reduced-transparency: reduce) { .reveal, .toast { backdrop-filter: none !important; } .reveal { background: var(--bg); } }
 
   /* ---- 3D phone ---- */
   /* every size inside a phone is in em, and 1em = 1/132 of the phone's width, so one model scales to any size */
@@ -306,18 +308,27 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
 
   /* cinematic reveal */
   .reveal { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 1.4rem;
-            background: radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--accent) 24%, rgba(0,0,0,.5)), rgba(0,0,0,.92));
-            backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); opacity: 0; pointer-events: none; }
+            background: color-mix(in srgb, var(--bg) 84%, transparent);
+            backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); opacity: 0; pointer-events: none; }
   .reveal.on { pointer-events: auto; }
   .reveal .phone { --w: 168px; --h: 356px; --t: 16px; --r: 30px; }
   .reveal .stage { cursor: grab; touch-action: none; } .reveal .stage:active { cursor: grabbing; }
-  .reveal h2 { margin: 0; text-transform: none; letter-spacing: -.02em; font-size: 1.9rem; font-weight: 650; color: var(--ink); text-align: center; }
-  .reveal p { margin: -.9rem 0 0; color: var(--muted); text-align: center; }
-  .reveal .meta { opacity: 0; }
-  .reveal .hint { margin: .4rem 0 0; font-size: .8125rem; color: var(--muted); letter-spacing: .01em; }
+  .reveal h2 { margin: 0; font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: -.025em; font-weight: 650; color: var(--ink); text-align: center; text-wrap: balance; }
+  .reveal p { margin: 0; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+  .reveal .meta { opacity: 0; display: grid; gap: var(--s1); justify-items: center; max-width: 32rem; padding-inline: var(--s6); }
+  .reveal .hint { margin: var(--s4) 0 0; font-size: var(--fs-xs); color: var(--faint); }
 
-  /* device hero */
-  .hero { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2rem; }
+  /* device hero: the phone on the left, its name and key figures beside it (like "About this Mac") */
+  .hero { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s12); margin-bottom: var(--s8); }
+  .hero > div:not(.stage) { flex: 1 1 16rem; min-width: 0; }
+  .hero > .stage { order: -1; flex: none; }
+  .hero .lede { margin-bottom: 0; }
+  .keys { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s5); margin: var(--s6) 0 0; font-variant-numeric: tabular-nums; }
+  .keys:empty { display: none; }
+  .keys dt { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; line-height: 1.5rem; } .keys dd { margin: 0; line-height: 1.5rem; overflow-wrap: anywhere; }
+  /* the CSS phone (no WebGL) at the size of the rendered one, so it and its shadow fit the 320px stage */
+  .hero .phone { --w: 108px; --h: 229px; --t: 11px; --r: 20px; } .hero .phone.ultra { --w: 111px; --h: 237px; --r: 7px; }
+  .hero .phone-shadow { width: 96px; margin-top: -.75rem; }   /* the tilted phone sits higher than its box */
   /* dragging a phone must spin it, not select the text around it */
   .reveal, .hero .stage { -webkit-user-select: none; user-select: none; }
   .hero .stage { min-width: 12rem; cursor: grab; touch-action: none; } .hero .stage:active { cursor: grabbing; }
@@ -462,7 +473,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     <section class="page" data-page="device" hidden>
       <div class="hero">
         <div><h1 id="dtitle">Device</h1>
-          <p class="lede" id="dsub">Connect a phone to see its specifications.</p></div>
+          <p class="lede" id="dsub">Connect a phone to see its specifications.</p>
+          <dl class="keys" id="dkeys"></dl></div>
         <div class="stage" id="hero" hidden></div>
       </div>
       <div id="specs" class="specs"></div>
@@ -588,7 +600,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   </main>
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span></span></div>
 <div class="toast update" id="update" role="alert" hidden><span></span><button class="primary" id="update-go">Update</button><button class="ghost" id="update-later">Later</button></div>
-<div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta" style="display:grid;gap:.6rem;justify-items:center"><h2 id="rname"></h2><p id="rsub"></p><p class="hint">Click anywhere to continue · drag to spin</p></div></div>
+<div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta"><h2 id="rname"></h2><p id="rsub"></p><p class="hint">Click anywhere to continue · drag to spin</p></div></div>
 </div>
 
 <script>
@@ -755,16 +767,18 @@ function render() {
 
   // specs
   const specs = selected ? state.specs[selected] : undefined;
-  const sys = specs?.find((g) => g.title === "System")?.rows ?? [];
-  const get = (k) => sys.find((r) => r[0] === k)?.[1];
+  const spec = (group, k) => specs?.find((g) => g.title === group)?.rows.find((r) => r[0] === k)?.[1], get = (k) => spec("System", k);
   $("dtitle").textContent = dev ? nameOf(dev) : "Device";
   $("dsub").textContent = !dev ? "Connect a phone to see its specifications."
     : specs === null ? "Reading specifications…"
     : [get("Android") && "Android " + get("Android").split(" ")[0], get("One UI") && "One UI " + get("One UI"), dev.serial].filter(Boolean).join("  ·  ");
+  const keys = [["Chip", spec("Hardware", "Chipset")], ["Memory", spec("Hardware", "RAM")], ["Storage", spec("Hardware", "Storage")],
+    ["Battery", [spec("Battery", "Level"), spec("Battery", "Status")].filter(Boolean).join(" · ")]];
+  $("dkeys").replaceChildren(...(dev ? keys : []).filter(([, v]) => v).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
   $("specs").replaceChildren(...(specs === null ? [0, 1, 2, 3].map(() => el("div", { className: "card skeleton" }))
-    : (specs || []).filter((g) => g.rows.length).map((g) => el("div", { className: "card" },
+    : (specs || []).filter((g) => g.rows.length).map((g) => el("section", {},
         el("h3", { textContent: g.title }),
-        el("dl", {}, ...g.rows.map(([k, v]) => el("div", { className: "row" },
+        el("dl", { className: "card" }, ...g.rows.map(([k, v]) => el("div", { className: "row" },
           el("dt", { textContent: k }), el("dd", { textContent: v }))))))));
 }
 
@@ -1068,9 +1082,9 @@ async function reveal(info, sub) {
     const p = rv.p.step(dt), m = rv.m.step(dt), press = rv.press.step(dt), c = Math.max(0, Math.min(1, p));
     box.style.opacity = Math.min(1, c * 1.6);
     if (!reduce) {
-      box.style.backdropFilter = box.style.webkitBackdropFilter = `blur(${18 * c}px) saturate(${1 + .4 * c})`;
+      box.style.backdropFilter = box.style.webkitBackdropFilter = `blur(${18 * c}px) saturate(${1 + .2 * c})`;
       stage.style.transform = `translateY(${(1 - p) * 90}px) scale(${(.45 + .55 * p) * 1.12 * press})`;
-      meta.style.transform = `translateY(${(1 - m) * 14}px)`; meta.style.letterSpacing = `${(1 - m) * .12}em`;
+      meta.style.transform = `translateY(${(1 - m) * 14}px)`;
     }
     meta.style.opacity = Math.max(0, Math.min(1, m));
     if (!rv.open && rv.p.settled && p < .01) {                        // fully gone

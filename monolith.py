@@ -152,9 +152,9 @@ def parse_opts(q):
     if mode == "keys":
         audio = False  # keyboard + mouse only: the capture card brings picture and sound
     if mode not in ("desktop", "mirror", "keys") or res not in RESOLUTIONS or fps not in FPS or bitrate not in BITRATES:
-        raise ValueError("invalid option")
+        raise ValueError("One of the settings isn't valid.")
     if app and not PACKAGE.match(app):
-        raise ValueError("app must be a package name like com.sec.android.app.launcher")
+        raise ValueError("App to open first must be a package name, like com.sec.android.app.launcher.")
     w, h = map(int, res.split("x"))
     # ~0.12 bits per pixel per frame at 60 fps. Above 60, consecutive frames differ less, so bits grow with the square
     # root of the rate, not linearly: 1080p120 gets 21 Mbps instead of 30 (smaller frames = less delay per frame)
@@ -362,10 +362,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("forbidden")
             opts = parse_opts(q)
             if HUB.devices.get(opts["serial"], {}).get("state") != "device":
-                raise ValueError("Phone not connected, or USB debugging not allowed on it yet.")
+                raise ValueError("Phone not connected, or you haven't tapped Allow on it yet.")
             adb, jar = find_tool("adb"), phone_servers()
             if not (adb and jar):
-                raise ValueError("adb or the phone-side server is missing.")
+                raise ValueError("Monolith is missing files. Reinstall it.")
         except ValueError as e:
             return self.send(400, {"error": str(e)})
         self.send_response(101, "Switching Protocols")
@@ -413,14 +413,14 @@ class Handler(BaseHTTPRequestHandler):
                 values = lsfg.clean(lsfg.PRESETS[body["preset"]] if body.get("preset") in lsfg.PRESETS else body.get("values", {}))
                 sp = lsfg.settings_path()
                 if not (sp and sp.is_file()):
-                    raise ValueError("Settings.xml not found. Open Lossless Scaling once so it creates it, then close it.")
+                    raise ValueError("Open Lossless Scaling once so it makes its settings file, then close it.")
                 try:
                     done = lsfg.apply(sp, values, int(body.get("profile", 0)))
                 except RuntimeError as e:
                     raise ValueError(str(e))
             if act == "launch" or body.get("launch"):
                 lsfg.launch(lsfg.find_exe(cfg.get("exe")))
-                done.append("Lossless Scaling started.")
+                done.append("Opening Lossless Scaling.")
             return {"ok": True, "message": "\n".join(done)}
         if act == "restore":
             try:
@@ -461,11 +461,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, self.lsfg_action(body))
             serial = body.get("serial")
             if HUB.devices.get(serial, {}).get("state") != "device":
-                raise ValueError("Phone not connected, or USB debugging not allowed on it yet.")
+                raise ValueError("Phone not connected, or you haven't tapped Allow on it yet.")
             if self.path == "/api/open":
                 opts = parse_opts(body)
                 if not (find_tool("adb") and phone_servers()):
-                    raise ValueError("adb or the phone-side server is missing.")
+                    raise ValueError("Monolith is missing files. Reinstall it.")
                 url = f"http://{self.headers['Host']}/view?" + urlencode({**body, "serial": serial})
                 app_window(url, "1280,760" if opts["mode"] == "desktop" else "520,900", "Monolith · " + HUB.devices.get(serial, {}).get("model", "Phone"))
             elif self.path == "/api/desktopmode":  # Android's own desktop mode, for phones without DeX (Pixel and others)
@@ -493,7 +493,7 @@ def adb_wifi(body):
     """Wireless debugging: `adb pair` (once per PC) and `adb connect`. For a phone that is only on a hub + capture card."""
     adb = find_tool("adb")
     if not adb:
-        raise ValueError("adb is missing.")
+        raise ValueError("Monolith is missing files. Reinstall it.")
     addr = str(body.get("addr", "")).strip()
     if not ADDR.match(addr):
         raise ValueError("Type the IP address and port the phone shows, like 192.168.1.20:37123.")
@@ -537,7 +537,7 @@ def devices_action(body):
     """Saved devices: each phone's launch options and frame-gen preset, kept on disk so they survive restarts."""
     data, serial = load_devices(), str(body.get("serial", ""))[:64]
     if not serial:
-        raise ValueError("No device.")
+        raise ValueError("No phone connected.")
     if body.get("action") == "delete":
         data.pop(serial, None)
     elif body.get("action") == "save":

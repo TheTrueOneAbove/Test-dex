@@ -150,7 +150,7 @@ Radii: 6 (small chips, inputs inside rows), 8 (buttons, nav items, segmented thu
 
 - **Sidebar:** the app icon and the name "Monolith" (15px/600) at the top. Nav items are 32px high, radius 8, with an icon of 16px and a label of 13px/500 in muted ink. The selected item has a `--raised` fill (not accent) with the same 1px inset ring as the segmented thumb, ink text and an **accent-coloured icon**. Hover is `rgba(255,255,255,.04)`. The phone status sits at the bottom as a dot plus words, with no box around it.
 - **Group + rows:** see Layout. Values are muted, right-aligned and use tabular numbers. A disclosure chevron (12px, faint) shows on rows that open something.
-- **Segmented control:** a `--sunken` track, radius 8, 2px inset; a `--raised` thumb with a 1px `rgba(255,255,255,.24)` inset ring (3:1 against the track) and a soft shadow that glides (keep the existing `glider()` JS); labels 13px/500.
+- **Segmented control:** a `--sunken` track, radius 8, 2px inset; a `--raised` thumb with a 1px `rgba(255,255,255,.30)` inset ring (3:1 against the track) and a soft shadow that glides (keep the existing `glider()` JS); labels 13px/500.
 - **Switch:** iOS proportions (38×22), an `--accent-fill` track when on and a `rgba(255,255,255,.34)` track when off (3:1 on the group), a white thumb with a shadow; the thumb turns `--on-accent` (black) on light accents such as White. It stays a real checkbox.
 - **Buttons:** 32px high, radius 8, label 13px/500.
   - Primary: `--accent-fill` (the accent darkened 16%, so white text passes with any accent), white text, `inset 0 1px 0 rgba(255,255,255,.18)` on top.

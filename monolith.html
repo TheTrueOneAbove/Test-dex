@@ -437,10 +437,10 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       <span class="navpill" id="navpill" aria-hidden="true"></span>
       <button class="tab" role="tab" data-tab="launch" title="Desktop" aria-selected="true">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M5.5 14h5M8 11.5V14"/></svg>Desktop</button>
-      <button class="tab" role="tab" data-tab="device" title="Device" aria-selected="false">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="1.6"/><path d="M7 12.2h2"/></svg>Device</button>
-      <button class="tab" role="tab" data-tab="capture" title="Capture" aria-selected="false">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><circle cx="8" cy="8" r="2.4"/></svg>Capture</button>
+      <button class="tab" role="tab" data-tab="device" title="Phone" aria-selected="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="1.6"/><path d="M7 12.2h2"/></svg>Phone</button>
+      <button class="tab" role="tab" data-tab="capture" title="Capture card" aria-selected="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><circle cx="8" cy="8" r="2.4"/></svg>Capture card</button>
       <button class="tab" role="tab" data-tab="saved" title="Saved" aria-selected="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 2h8v12l-4-3-4 3z" stroke-linejoin="round"/></svg>Saved</button>
       <button class="tab" role="tab" data-tab="lsfg" title="Frame gen" aria-selected="false">
@@ -450,7 +450,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       <button class="tab" role="tab" data-tab="logs" title="Logs" aria-selected="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M3 2.5h10v11H3z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>Logs</button>
     </nav>
-    <div class="status"><span class="dot" id="sdot"></span><span><b id="sname">No phone</b><span id="ssub">Waiting for USB</span></span></div>
+    <div class="status"><span class="dot" id="sdot"></span><span><b id="sname">No phone</b><span id="ssub">Plug in with USB</span></span></div>
     <div class="side-foot" id="sfoot"></div>
   </aside>
 
@@ -462,9 +462,9 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
 
       <div id="setup" class="notice" role="alert" hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.75l6.5 11.5h-13z"/><path d="M8 6.5v3M8 11.6v.1"/></svg>
-        <div><b>Phone components missing</b>
-          <p>Monolith needs adb and scrcpy's phone-side server. The Monolith download includes both. Running from source? Install them with
-            <code>winget install --exact Genymobile.scrcpy</code> and restart.</p></div>
+        <div><b>Monolith is missing files</b>
+          <p>Reinstall Monolith to get them back. Running from source? Run
+            <code>winget install --exact Genymobile.scrcpy</code>, then restart Monolith.</p></div>
       </div>
 
       <h2>Phone</h2>
@@ -472,11 +472,11 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       <div class="empty" id="nodev">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/><path d="M3 9.5c1.2 1.4 1.2 3.6 0 5M21 9.5c-1.2 1.4-1.2 3.6 0 5" opacity=".6"/></svg>
         <b>No phone connected</b>
-        Monolith finds your phone the moment it's plugged in.
+        Plug in your phone and Monolith finds it. First time? Set up the phone once:
         <ol>
-          <li>Settings › About phone › Software information › tap <i>Build number</i> seven times.</li>
+          <li>Settings › About phone (› Software information on Samsung) › tap <i>Build number</i> 7 times.</li>
           <li>Settings › Developer options › turn on <i>USB debugging</i>.</li>
-          <li>Connect with a USB cable and tap <i>Allow</i> on the phone.</li>
+          <li>Plug in with a USB cable, then tap <i>Allow</i> on the phone.</li>
         </ol>
       </div>
 
@@ -495,20 +495,20 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
         <label>Frame rate
           <select id="fps"><option>30</option><option selected>60</option><option>90</option><option>120</option></select></label>
         <label>Bitrate
-          <select id="bitrate"><option value="auto" selected>Auto</option><option value="8">8 Mbps (light)</option><option value="16">16 Mbps</option><option value="24">24 Mbps</option><option value="40">40 Mbps (max)</option></select></label>
-        <label>Play the phone's audio on this PC <input type="checkbox" role="switch" id="audio" checked></label>
+          <select id="bitrate"><option value="auto" selected>Auto</option><option value="8">8 Mbps (lowest)</option><option value="16">16 Mbps</option><option value="24">24 Mbps</option><option value="40">40 Mbps (highest)</option></select></label>
+        <label>Play phone sound on this PC <input type="checkbox" role="switch" id="audio" checked></label>
       </div>
       <details id="adv">
         <summary>Advanced</summary>
-        <div class="fields"><label>Start app on launch
-          <input type="text" id="app" placeholder="com.sec.android.app.launcher" spellcheck="false" autocomplete="off"></label></div>
+        <div class="fields"><label>App to open first
+          <input type="text" id="app" placeholder="Package name, e.g. com.sec.android.app.launcher" spellcheck="false" autocomplete="off"></label></div>
         <p class="seg-note">Use this if the desktop opens empty.</p>
       </details>
 
       <div class="card" id="dm" hidden>
         <b id="dm-title">Desktop mode for this phone</b>
-        <p class="hint">This phone has no DeX. Android's own desktop mode (resizable windows on the PC screen) can be turned on over USB, no app needed.
-          Restart the phone after turning it on. Works best on Android 13 and newer; Pixel 8 and newer on Android 16 get the most complete version.</p>
+        <p class="hint">This phone has no DeX, but Android has its own desktop mode. Turn it on here, then restart the phone. No app needed.
+          Works best on Android 13 or newer, and best of all on a Pixel 8 or newer with Android 16.</p>
         <div class="row-actions"><button class="ghost" id="dm-on">Turn on desktop mode</button><button class="text" id="dm-off">Turn off</button><span class="hint" id="dm-msg"></span></div>
       </div>
 
@@ -522,8 +522,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     <!-- Device specs -->
     <section class="page" data-page="device" hidden>
       <div class="hero">
-        <div><h1 id="dtitle">Device</h1>
-          <p class="lede" id="dsub">Connect a phone to see its specifications.</p>
+        <div><h1 id="dtitle">Phone</h1>
+          <p class="lede" id="dsub">Connect your phone to see its specs.</p>
           <dl class="keys" id="dkeys"></dl></div>
         <div class="stage" id="hero" hidden></div>
       </div>
@@ -538,24 +538,24 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     <!-- HDMI capture card -->
     <section class="page" data-page="capture" hidden>
       <h1>Capture card</h1>
-      <p class="lede">Show the phone's DeX straight from its HDMI output. Nothing is encoded or streamed, so the picture runs at the card's full frame rate.</p>
+      <p class="lede">Show DeX through a capture card plugged into this PC. Monolith adds no compression, and the picture runs at the card's full frame rate.</p>
 
       <h2>Connect the card</h2>
       <ol class="steps card">
         <li>Plug a USB-C hub or adapter with HDMI into the phone. If the hub has a power port, charge the phone through it.</li>
-        <li>Connect the hub's HDMI to the card's <b>HDMI IN</b> with a normal HDMI cable.</li>
-        <li>Plug the card into a <b>USB 3.0</b> port on this PC (usually blue).</li>
+        <li>Run an HDMI cable from the hub to the card's <b>HDMI IN</b> port.</li>
+        <li>Plug the card into a <b>USB 3</b> port on this PC (usually blue).</li>
         <li>On the phone, turn on Samsung DeX and set the external screen to <b>1920 × 1080</b>.</li>
       </ol>
-      <p class="seg-note">The viewer picks the card, not your webcam, plays only the card's audio, and tells you if the card delivers under 50 fps. DeX looks sharpest when its external screen matches the resolution picked in the viewer.</p>
+      <p class="seg-note">The viewer finds the card (not your webcam) and plays its sound. It warns you if the picture drops below 50 fps. For the sharpest picture, set DeX's external screen to the resolution you pick in the viewer.</p>
       <div class="actions"><button class="primary" id="cap">Open capture viewer</button></div>
 
       <h2>Keyboard &amp; mouse</h2>
       <div class="fields"><label>Send to the phone
           <select id="cap-input"><option value="kbm">Keyboard &amp; mouse</option><option value="kb">Keyboard only</option><option value="mouse">Mouse only</option></select></label></div>
-      <p class="seg-note">Keyboard only or mouse only is for when the other one is plugged into the phone. Esc goes to the phone; to get your mouse back, hold Esc for 5 seconds or press the Windows key.</p>
+      <p class="seg-note">Pick Keyboard only or Mouse only if the other one is plugged into the phone. Esc goes to the phone. To get your mouse back, hold Esc for 5 seconds or press the Windows key.</p>
 
-      <h2>Wireless debugging</h2>
+      <h2>Connect over Wi-Fi</h2>
       <div class="fields">
         <label>Pairing address <input type="text" id="wf-pair" placeholder="192.168.1.20:37123" spellcheck="false" autocomplete="off"></label>
         <label>Pairing code <input type="text" id="wf-code" placeholder="6 digits" inputmode="numeric" maxlength="6" spellcheck="false" autocomplete="off"></label>
@@ -565,38 +565,38 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
         <label>Connection address <input type="text" id="wf-addr" placeholder="192.168.1.20:41255" spellcheck="false" autocomplete="off"></label>
         <div class="foot"><span class="msg" id="wf-msg" role="status" aria-live="polite"></span><button class="ghost small" id="wf-connect">Connect</button></div>
       </div>
-      <p class="seg-note">Keyboard and mouse go over adb: a USB cable from the phone to this PC, or Wi-Fi. For Wi-Fi, pair once: on the phone, open Settings › Developer options › Wireless debugging › Pair device with pairing code. Then connect with the address on the Wireless debugging screen.</p>
+      <p class="seg-note">To send your keyboard and mouse, the phone needs a link to this PC: a USB cable or Wi-Fi. For Wi-Fi, pair once: on the phone, open Settings › Developer options › Wireless debugging › Pair device with pairing code. Then connect with the address on the Wireless debugging screen.</p>
     </section>
 
-    <!-- Saved devices -->
+    <!-- Saved phones -->
     <section class="page" data-page="saved" hidden>
-      <h1>Saved devices</h1>
-      <p class="lede">Keep each phone's launch settings and frame-gen preset. They load by themselves when that phone connects.</p>
+      <h1>Saved phones</h1>
+      <p class="lede">Save each phone's settings and frame gen preset. They load automatically when that phone connects.</p>
       <h2>This phone</h2>
       <div class="devices"><div class="device" id="sv-this"><span class="dot" id="sv-dot"></span>
-        <span><span class="name" id="sv-name">No phone connected</span><span class="meta" id="sv-sub">Connect a phone to save its setup.</span></span>
-        <button class="primary" id="sv-save" disabled>Save setup</button></div></div>
+        <span><span class="name" id="sv-name">No phone connected</span><span class="meta" id="sv-sub">Connect a phone to save its settings.</span></span>
+        <button class="primary" id="sv-save" disabled>Save settings</button></div></div>
       <p class="seg-note err" id="sv-msg" role="status" aria-live="polite"></p>
-      <h2>Saved phones</h2>
+      <h2>Your phones</h2>
       <div class="devices" id="sv-list"></div>
       <div class="empty" id="sv-empty">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>
         <b>No saved phones</b>
-        Save a phone's setup here and it loads by itself the next time that phone connects.
+        Saved settings load automatically when that phone connects.
       </div>
     </section>
 
     <!-- Frame generation (Lossless Scaling) -->
     <section class="page" data-page="lsfg" hidden>
       <h1>Frame generation</h1>
-      <p class="lede">Launch your own copy of Lossless Scaling and set its frame generation from here.</p>
+      <p class="lede">Set up and open your own copy of Lossless Scaling from here. Frame generation adds in-between frames so motion looks smoother.</p>
       <h2>Lossless Scaling</h2>
       <div class="fields">
         <div class="device"><span class="dot" id="ls-dot"></span>
           <span><span class="name" id="ls-state">Looking for Lossless Scaling…</span><span class="meta" id="ls-exe-note"></span></span></div>
         <div id="ls-pathrow">
-          <input type="text" id="ls-path" placeholder="Path to LosslessScaling.exe (no Steam needed)" aria-label="Path to LosslessScaling.exe" spellcheck="false" autocomplete="off">
-          <button class="ghost small" id="ls-save">Use this</button></div>
+          <input type="text" id="ls-path" placeholder="Path to LosslessScaling.exe" aria-label="Path to LosslessScaling.exe" spellcheck="false" autocomplete="off">
+          <button class="ghost small" id="ls-save">Save path</button></div>
       </div>
       <h2>Preset</h2>
       <div class="devices presets" id="ls-presets" role="group" aria-label="Preset"></div>
@@ -605,19 +605,19 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       <div class="fields">
         <label>Mode<select id="ls-mode"><option value="FIXED">Fixed</option><option value="ADAPTIVE">Adaptive</option></select></label>
         <label>Multiplier<select id="ls-mult"></select></label>
-        <label>Target FPS (adaptive)<input type="number" id="ls-target" min="10" max="480" step="1"></label>
+        <label>Target fps (Adaptive mode)<input type="number" id="ls-target" min="10" max="480" step="1"></label>
         <label>Flow scale <input type="range" id="ls-flow" min="10" max="100" step="5"><output id="ls-flow-out"></output></label>
-        <label>Capture<select id="ls-cap"><option value="WGC">WGC (newer)</option><option value="DXGI">DXGI</option></select></label>
+        <label>Capture method<select id="ls-cap"><option value="WGC">WGC (newer)</option><option value="DXGI">DXGI</option></select></label>
         <label>Upscaler<select id="ls-scale"><option value="OFF">Off</option><option value="FSR">AMD FSR</option><option value="NIS">NVIDIA NIS</option><option value="LS1">LS1</option><option value="SGSR">SGSR</option></select></label>
         <label>Profile<select id="ls-profile"></select></label>
-        <label>Performance mode (lighter model) <input type="checkbox" role="switch" id="ls-perf"></label>
+        <label>Performance mode (uses less GPU) <input type="checkbox" role="switch" id="ls-perf"></label>
       </div>
       <p class="seg-note" id="ls-gpu"></p>
       <div class="actions">
-        <button class="primary" id="ls-apply">Apply &amp; launch</button>
-        <button class="ghost" id="ls-apply-only">Apply only</button>
-        <button class="text" id="ls-launch">Just launch</button>
-        <button class="text" id="ls-restore">Undo last apply</button>
+        <button class="primary" id="ls-apply">Apply and open</button>
+        <button class="ghost" id="ls-apply-only">Apply</button>
+        <button class="text" id="ls-launch">Open without applying</button>
+        <button class="text" id="ls-restore">Restore previous settings</button>
       </div>
       <p class="hint" id="ls-msg" role="status" aria-live="polite"></p>
     </section>
@@ -636,18 +636,18 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       <h2>App icon</h2>
       <div class="card icons" id="icons" role="radiogroup" aria-label="App icon"></div>
       <p class="seg-note">Used inside Monolith, on its windows, and on its desktop and Start menu shortcuts.</p>
-      <h2>Desktop</h2>
-      <div class="fields"><label>Show Monolith on my desktop <input type="checkbox" role="switch" id="desk"></label></div>
+      <h2>Desktop shortcut</h2>
+      <div class="fields"><label>Shortcut on the Windows desktop <input type="checkbox" role="switch" id="desk"></label></div>
       <p class="seg-note" id="desk-msg"></p>
     </section>
 
     <!-- Logs: what Monolith did and what went wrong; written in the background, so logging never slows a stream -->
     <section class="page" data-page="logs" hidden>
       <h1>Logs</h1>
-      <p class="lede">What Monolith did, and anything that went wrong. Send these when something misbehaves.</p>
+      <p class="lede">What Monolith did and what went wrong. If something breaks, copy these into your bug report.</p>
       <div class="card logs">
         <div class="logbar">
-          <label class="check"><input type="checkbox" role="switch" id="log-follow" checked> Follow new lines</label>
+          <label class="check"><input type="checkbox" role="switch" id="log-follow" checked> Jump to new lines</label>
           <button class="text" id="log-copy" disabled>Copy all</button><button class="text" id="log-open">Open log folder</button></div>
         <pre class="logbox" id="logbox" tabindex="0" aria-label="Log" aria-live="off"></pre>
         <div class="empty">
@@ -660,8 +660,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     </section>
   </main>
 <div class="toast" id="toast" role="status" aria-live="polite"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg><span></span></div>
-<div class="toast update" id="update" role="alert" hidden><span></span><button class="primary" id="update-go">Update</button><button class="ghost" id="update-later">Later</button></div>
-<div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta"><h2 id="rname"></h2><p id="rsub"></p><p class="hint">Click anywhere to continue · drag to spin</p></div></div>
+<div class="toast update" id="update" role="alert" hidden><span></span><button class="primary" id="update-go">Update now</button><button class="ghost" id="update-later">Later</button></div>
+<div class="reveal" id="reveal" role="status" aria-live="polite" hidden><div class="stage" id="rstage"></div><div class="meta"><h2 id="rname"></h2><p id="rsub"></p><p class="hint">Click to close · drag to turn the phone</p></div></div>
 </div>
 
 <script>
@@ -704,8 +704,8 @@ const oldBlue = ["#0a84ff", "#2563eb"].includes(localStorage.getItem("accent"));
 setAccent(oldBlue ? ACCENTS.Blue : localStorage.getItem("accent") || ACCENTS.Blue);
 
 /* ---------- theme ---------- */
-const THEMES = [["slate", "Graphite", "Neutral dark grey. The default."], ["black", "True black", "Pure black, for OLED screens."],
-                ["glass", "Glass", "Frosted panels over soft light."]];
+const THEMES = [["slate", "Graphite", "Dark grey. The default."], ["black", "True black", "Pure black, for OLED screens."],
+                ["glass", "Glass", "Frosted, see-through panels."]];
 function setTheme(id) {
   document.documentElement.dataset.theme = id; localStorage.setItem("theme", id);
   document.querySelectorAll(".theme-tile").forEach((b) => b.setAttribute("aria-checked", b.dataset.theme === id));
@@ -760,8 +760,8 @@ document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
 });
 
 /* ---------- mode ---------- */
-const NOTES = { desktop: "A separate desktop on your PC. It resizes with the window, and your phone stays usable.",
-                mirror: "Shows your phone's screen. The phone's display turns off to save battery." };
+const NOTES = { desktop: "A separate desktop in a window. It resizes with the window, and you can still use your phone.",
+                mirror: "Shows your phone's screen on the PC. The phone's screen turns off to save battery." };
 document.querySelectorAll(".seg button").forEach((b) => b.onclick = () => {
   mode = b.dataset.mode;
   document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
@@ -772,7 +772,7 @@ document.querySelectorAll(".seg button").forEach((b) => b.onclick = () => {
 const rawName = (d) => state.specs[d.serial]?.[0]?.rows.find((r) => r[0] === "Model")?.[1] || d.model;
 const nameOf = (d) => { const i = modelInfo(rawName(d)); return i.gen ? i.name : rawName(d); };   // "Galaxy S24 Ultra" instead of "SM-S928B"
 
-function say(text, err = false) { $("msg").textContent = text; $("msg").className = "msg" + (err ? " err" : ""); $("msg-logs").hidden = !err; }
+function say(text, err = false) { $("msg").textContent = err ? text.split("\n")[0] : text; $("msg").className = "msg" + (err ? " err" : ""); $("msg-logs").hidden = !err; }
 $("dempty-go").onclick = () => document.querySelector('.tab[data-tab="launch"]').click();
 $("msg-logs").onclick = () => document.querySelector('.tab[data-tab="logs"]').click();
 const shown = new Set();   // phones already on screen: only new ones animate in
@@ -791,7 +791,7 @@ function render() {
       el("span", { className: "dot " + (running ? "live" : ok ? "ok" : "warn") }),
       el("span", {}, el("span", { className: "name", textContent: nameOf(d) }),
         el("span", { className: "meta", textContent: ok ? d.serial + (running ? "" : "  ·  Ready") : "Tap Allow on your phone to finish connecting" })),
-      ...(running || !ok ? [el("span", { className: "tag chip" + (running ? " live" : " warn"), textContent: running ? "Streaming" : "Needs approval" })] : []));
+      ...(running || !ok ? [el("span", { className: "tag chip" + (running ? " live" : " warn"), textContent: running ? "Streaming" : "Tap Allow" })] : []));
     b.style.setProperty("--i", i); shown.add(d.serial);
     b.setAttribute("aria-pressed", d.serial === selected);
     b.onclick = () => { selected = d.serial; render(); };
@@ -802,10 +802,9 @@ function render() {
   const anyRunning = Object.values(state.sessions).some((x) => x.running);
   document.documentElement.classList.toggle("streaming", anyRunning);   // glass turns solid: the GPU goes to the stream
   $("sdot").className = "dot" + (dev && state.sessions[selected]?.running ? " live" : dev ? " ok" : state.devices.length ? " warn" : "");
-  $("sfoot").textContent = `Monolith ${state.app === "dev" ? "dev build" : state.app || ""}`;
-  $("sfoot").title = state.phone_servers?.length ? (state.phone_servers.includes("monolith-server") ? "Monolith Server" : "scrcpy server") : "";
-  $("sname").textContent = dev ? nameOf(dev) : state.devices.length ? "Waiting for approval" : "No phone";
-  $("ssub").textContent = dev ? (state.sessions[selected]?.running ? "Streaming" : "Connected") : "Waiting for USB";
+  $("sfoot").textContent = `Monolith ${state.app === "dev" ? "dev build" : state.app || ""}`;   // which phone server runs is in Logs
+  $("sname").textContent = dev ? nameOf(dev) : state.devices.length ? "Tap Allow on your phone" : "No phone";
+  $("ssub").textContent = dev ? (state.sessions[selected]?.running ? "Streaming" : "Connected") : state.devices.length ? "Check your phone" : "Plug in with USB";
 
   // launch controls
   const s = state.sessions[selected], running = !!s?.running;
@@ -813,16 +812,16 @@ function render() {
   $("adv").hidden = mode !== "desktop";
   $("go").disabled = !selected;
   for (const x of document.querySelectorAll('.page[data-page="launch"] > :is(.seg, #modenote, .fields, #adv)')) x.inert = !dev;
-  $("go").textContent = running ? "Stop" : mode === "desktop" ? "Start desktop" : "Start mirroring";
+  $("go").textContent = running ? "Stop stream" : mode === "desktop" ? "Start desktop" : "Start mirroring";
   $("go").classList.toggle("stop", running);
-  if (wasRunning && !running && !s?.error) say("Session ended.");
-  if (s?.error) say(s.error.split("\n").slice(-3).join("\n"), true);
+  if (wasRunning && !running && !s?.error) say("Stream ended.");
+  if (s?.error) say(s.error, true);
   wasRunning = running;
 
   // 3D phone: reveal once per connection, hero on the Device tab
   if (dev) {
     const info = modelInfo(state.specs[dev.serial]?.[0]?.rows.find((r) => r[0] === "Model")?.[1] || dev.model);
-    if (!seen.has(dev.serial)) { seen.add(dev.serial); if (document.visibilityState === "visible") reveal(info, dev.serial); }
+    if (!seen.has(dev.serial)) { seen.add(dev.serial); if (document.visibilityState === "visible") reveal(info); }
     else if (!$("reveal").hidden) $("rname").textContent = info.name;
     showHero(info); autoLoad(dev.serial);
     $("dm").hidden = info.brand === "samsung" || mode !== "desktop";
@@ -833,11 +832,11 @@ function render() {
   // specs
   const specs = selected ? state.specs[selected] : undefined;
   const spec = (group, k) => specs?.find((g) => g.title === group)?.rows.find((r) => r[0] === k)?.[1], get = (k) => spec("System", k);
-  $("dtitle").textContent = dev ? nameOf(dev) : "Device";
+  $("dtitle").textContent = dev ? nameOf(dev) : "Phone";
   $("dempty").hidden = !!dev;
-  $("dsub").textContent = !dev ? "Connect a phone to see its specifications."
-    : specs === null ? "Reading specifications…"
-    : [get("Android") && "Android " + get("Android").split(" ")[0], get("One UI") && "One UI " + get("One UI"), dev.serial].filter(Boolean).join("  ·  ");
+  $("dsub").textContent = !dev ? "Connect your phone to see its specs."
+    : specs === null ? "Reading specs…"
+    : [get("Android") && "Android " + get("Android").split(" ")[0], get("One UI") && "One UI " + get("One UI")].filter(Boolean).join("  ·  ");
   const keys = [["Chip", spec("Hardware", "Chipset")], ["Memory", spec("Hardware", "RAM")], ["Storage", spec("Hardware", "Storage")],
     ["Battery", [spec("Battery", "Level"), spec("Battery", "Status")].filter(Boolean).join(" · ")]];
   $("dkeys").replaceChildren(...(dev ? keys : []).filter(([, v]) => v).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
@@ -855,7 +854,7 @@ async function sync() {
       state = await fetch(`/api/state?since=${state.version}`).then((r) => r.json());
       render();
     } catch {
-      say("Monolith isn't running. Start it again to reconnect.", true);
+      say("Can't reach Monolith. Still trying. If it closed, open it again.", true);
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
@@ -868,7 +867,7 @@ $("go").onclick = async () => {
     fps: $("fps").value, bitrate: $("bitrate").value, audio: $("audio").checked ? "1" : "0", app: $("app").value };
   const r = await fetch(running ? "/api/stop" : "/api/open", { method: "POST",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
-  say(r.error || (running ? "Stopped." : "Opened in its own window. Close it or press Stop to end."), !!r.error);
+  say(r.error || (running ? "Stopped." : "Running in its own window. Close that window or press Stop stream to end it."), !!r.error);
 };
 
 // wireless debugging: pair once, then connect (the phone shows a different port for each)
@@ -878,9 +877,9 @@ async function wifi(body, busy, btn) {
   m.textContent = busy; m.classList.remove("err"); both.forEach((b) => b.disabled = true); btn.classList.add("busy");
   try {
     const r = await fetch("/api/adb", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
-    m.textContent = r.error || (r.ok ? (body.action === "pair" ? "Paired. Now connect with the address on the Wireless debugging screen." : "Connected. Open the capture viewer.") : r.text || "That didn't work.");
+    m.textContent = r.error || (r.ok ? (body.action === "pair" ? "Paired. Now connect with the address on the Wireless debugging screen." : "Connected. Open the capture viewer.") : r.text || (body.action === "pair" ? "Couldn't pair. Check the address and code, then try again." : "Couldn't connect. Check the address, then try again."));
     m.classList.toggle("err", !r.ok);
-  } catch { m.textContent = "Monolith isn't answering."; m.classList.add("err"); }
+  } catch { m.textContent = "Monolith isn't responding. Restart it and try again."; m.classList.add("err"); }
   finally { both.forEach((b) => b.disabled = false); btn.classList.remove("busy"); }
 }
 $("wf-pair-go").onclick = (e) => wifi({ action: "pair", addr: $("wf-pair").value, code: $("wf-code").value }, "Pairing…", e.currentTarget);
@@ -902,7 +901,7 @@ async function pullLogs() {
       if ($("log-follow").checked) box.scrollTop = box.scrollHeight;
     }
     $("log-copy").disabled = !box.childElementCount;
-    $("log-msg").textContent = `Saved in ${r.folder}`;
+    $("log-msg").textContent = `Log files: ${r.folder}`;
   } catch { /* Monolith is restarting */ }
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
@@ -1183,23 +1182,23 @@ function lsFill(p) {
   $("ls-perf").checked = p.perf; $("ls-cap").value = p.capture; $("ls-scale").value = p.scaling || "OFF"; $("ls-flow-out").textContent = p.flow + "%"; $("ls-flow").style.setProperty("--v", p.flow);
 }
 function lsMark() { document.querySelectorAll(".preset").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === lsPreset));
-  $("ls-note").textContent = lsPreset ? `${ls.presets[lsPreset].label} · GPU cost: ${ls.presets[lsPreset].cost}. ${ls.presets[lsPreset].note}` : "Custom settings."; }
+  $("ls-note").textContent = lsPreset ? `${ls.presets[lsPreset].label} · GPU cost: ${ls.presets[lsPreset].cost}. ${ls.presets[lsPreset].note}` : "Custom"; }
 function lsRender() {
   const found = !!ls.exe;
   $("ls-dot").className = "dot " + (ls.running ? "warn" : found || ls.windows ? "ok" : "");
-  $("ls-state").textContent = !ls.windows ? "Windows only" : ls.running ? "Lossless Scaling is running"
-    : found ? "Lossless Scaling found" : ls.steam ? "Not found here. Steam will be asked to start it." : "Not found. Paste where it is below.";
-  $("ls-exe-note").textContent = (ls.exe ? ls.exe + "  ·  starts directly, without Steam" : "") + (ls.settings ? "" : (ls.exe ? "\n" : "") + "Open it once so it creates its settings, then close it.");
+  $("ls-state").textContent = !ls.windows ? "Windows only" : ls.running ? "Lossless Scaling is open. Close it before you apply settings."
+    : found ? "Lossless Scaling found" : ls.steam ? "Not found on this PC. Monolith will ask Steam to open it." : "Not found. Paste the path to LosslessScaling.exe below.";
+  $("ls-exe-note").textContent = (ls.exe ? ls.exe + " · opens without Steam" : "") + (!ls.windows || ls.settings ? "" : (ls.exe ? "\n" : "") + "Open Lossless Scaling once so it makes its settings file, then close it.");
   if (!$("ls-path").value && ls.custom) $("ls-path").value = ls.custom;
   const gpu = ls.gpus?.join(", ");
-  $("ls-gpu").textContent = (gpu ? `Your graphics: ${gpu}. ` : "") + `Suggested upscaler: ${ls.scaler === "NIS" ? "NVIDIA NIS" : "AMD FSR"} (only used when Lossless Scaling scales the window). `
-    + "DLSS isn't offered: it only works inside games built with it, so no outside app can apply it.";
+  $("ls-gpu").textContent = (gpu ? `Graphics card: ${gpu}. ` : "") + `Best upscaler: ${ls.scaler === "NIS" ? "NVIDIA NIS" : "AMD FSR"} (used only when Lossless Scaling resizes the window). `
+    + "DLSS isn't here because it only works inside games made for it.";
   $("ls-profile").replaceChildren(...(ls.profiles.length ? ls.profiles : [{ i: 0, title: "Default" }]).map((p) => el("option", { value: p.i, textContent: p.title })));
   if (!$("ls-presets").children.length) {
     $("ls-presets").replaceChildren(...Object.entries(ls.presets).map(([k, p]) => {
       const b = el("button", { className: "device preset" }, el("span", { className: "name", textContent: p.label }), el("span", { className: "tag", textContent: p.cost }));
       b.dataset.k = k; b.onclick = () => { lsPreset = k; lsFill(p); lsMark(); }; return b; }));
-    $("ls-mult").replaceChildren(...[2, 3, 4, 5, 6, 8].map((n) => el("option", { value: n, textContent: n + "x" })));
+    $("ls-mult").replaceChildren(...[2, 3, 4, 5, 6, 8].map((n) => el("option", { value: n, textContent: n + "×" })));
     lsFill(ls.presets[lsPreset]);
   }
   lsMark();
@@ -1214,7 +1213,7 @@ const lsBody = (extra) => ({ action: "apply", ...(lsPreset ? { preset: lsPreset 
 document.addEventListener("input", (e) => { if (e.target.id?.startsWith("ls-") && !["ls-profile", "ls-path"].includes(e.target.id)) { lsPreset = null; $("ls-flow-out").textContent = $("ls-flow").value + "%"; $("ls-flow").style.setProperty("--v", $("ls-flow").value); if (ls) lsMark(); } });
 $("ls-apply").onclick = () => lsPost(lsBody({ launch: true }), "Applying…");
 $("ls-apply-only").onclick = () => lsPost(lsBody(), "Applying…");
-$("ls-launch").onclick = () => lsPost({ action: "launch" }, "Starting…");
+$("ls-launch").onclick = () => lsPost({ action: "launch" }, "Opening…");
 $("ls-restore").onclick = () => lsPost({ action: "restore" }, "Restoring…");
 $("ls-save").onclick = () => lsPost({ action: "setpath", path: $("ls-path").value }, "Checking…");
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => t.dataset.tab === "lsfg" && loadLs()));
@@ -1233,7 +1232,7 @@ function renderSaved() {
   $("sv-save").disabled = !dev;
   $("sv-dot").className = "dot" + (dev ? " ok" : "");
   $("sv-name").textContent = dev ? nameOf(dev) : "No phone connected";
-  $("sv-sub").textContent = !dev ? "Connect a phone to save its setup." : saved[dev.serial] ? "Saved. Save again to replace it with your current settings." : "Saves the Desktop and Frame gen settings you have now.";
+  $("sv-sub").textContent = !dev ? "Connect a phone to save its settings." : saved[dev.serial] ? "Saved. Save again to replace it with your current settings." : "Saves the Desktop and Frame gen settings you have now.";
   const rows = Object.entries(saved);
   $("sv-empty").hidden = rows.length > 0;
   $("sv-list").replaceChildren(...rows.map(([serial, d]) => {
@@ -1242,9 +1241,9 @@ function renderSaved() {
       el("span", {}, el("span", { className: "name", textContent: d.name }),
         el("span", { className: "meta", textContent: `${o.mode === "mirror" ? "Mirror" : "Desktop"} · ${o.res || "—"} · ${o.fps} fps · ${o.bitrate === "auto" ? "auto bitrate" : o.bitrate + " Mbps"}${d.preset ? " · " + (ls?.presets[d.preset]?.label || d.preset) + " frame gen" : ""}` })));
     if (live) card.append(el("span", { className: "chip", textContent: "Connected" }));
-    const load = el("button", { className: "ghost small", textContent: "Load", ariaLabel: `Load ${d.name}'s setup` }),
+    const load = el("button", { className: "ghost small", textContent: "Load", ariaLabel: `Load settings for ${d.name}` }),
           del = el("button", { className: "ghost small danger", textContent: "Delete", ariaLabel: `Delete ${d.name}` });
-    load.onclick = () => { applyOptions(o, d.preset); toast(`Loaded ${d.name}'s setup`); };
+    load.onclick = () => { applyOptions(o, d.preset); toast(`Loaded settings for ${d.name}`); };
     del.onclick = async () => { saved = (await savedPost({ action: "delete", serial })).devices; renderSaved(); };
     card.append(load, del); return card;
   }));
@@ -1254,7 +1253,7 @@ async function loadSaved() { saved = (await fetch("/api/devices").then((r) => r.
 $("sv-save").onclick = async () => {
   const dev = state.devices.find((d) => d.serial === selected);
   const r = await savedPost({ action: "save", serial: selected, name: nameOf(dev), options: curOptions(), preset: lsPreset });
-  $("sv-msg").textContent = r.error || ""; if (!r.error) toast("Saved this phone's setup"); if (r.devices) saved = r.devices; renderSaved();
+  $("sv-msg").textContent = r.error || ""; if (!r.error) toast(`Saved settings for ${nameOf(dev)}`); if (r.devices) saved = r.devices; renderSaved();
 };
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => t.dataset.tab === "saved" && loadSaved()));
 // a saved phone loads its own settings the first time it connects
@@ -1267,8 +1266,8 @@ fetch("/api/devices").then((r) => r.json()).then((d) => { saved = d.devices; if 
 /* ---------- desktop shortcut, Android desktop mode ---------- */
 const post = (url, b) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }).then((r) => r.json());
 for (const [id, on] of [["dm-on", true], ["dm-off", false]]) $(id).onclick = async () => {
-  $("dm-msg").textContent = "…"; const r = await post("/api/desktopmode", { serial: selected, on });
-  $("dm-msg").textContent = r.error || (on ? "On. Restart the phone, then start Desktop." : "Off. Restart the phone to finish.");
+  $("dm-msg").textContent = "Working…"; const r = await post("/api/desktopmode", { serial: selected, on });
+  $("dm-msg").textContent = r.error || (on ? "Desktop mode is on. Restart the phone, then press Start desktop." : "Desktop mode is off. Restart the phone to finish.");
 };
 
 /* ---------- app icon + desktop shortcut ---------- */
@@ -1282,30 +1281,30 @@ function renderApp() {
   $("icons").replaceChildren(...appState.icons.map(([id, name]) => {
     const b = el("button", { className: "icon-opt", role: "radio" }, el("img", { src: `/icons/${id}.png`, alt: "" }), el("span", { textContent: name }));
     b.setAttribute("aria-checked", id === appState.icon);
-    b.onclick = async () => { const r = await post("/api/app", { icon: id }); if (!r.error) { appState = r; renderApp(); showIcon(id); toast(`App icon: ${name}`); } else toast(r.error, true); };
+    b.onclick = async () => { const r = await post("/api/app", { icon: id }); if (!r.error) { appState = r; renderApp(); showIcon(id); toast(`App icon changed to ${name}`); } else toast(r.error, true); };
     return b;
   }));
   $("desk").checked = appState.desktop; $("desk").disabled = !appState.can_shortcut;
-  $("desk-msg").textContent = appState.can_shortcut ? "Adds or removes the Monolith shortcut on your desktop. It's also in the Start menu either way."
-                                                     : "Available in the Windows app (Monolith.exe).";
+  $("desk-msg").textContent = appState.can_shortcut ? "Adds or removes the shortcut on your Windows desktop. Monolith stays in the Start menu either way."
+                                                     : "Only in the Windows app (Monolith.exe).";
 }
 $("desk").onchange = async (e) => {
   const r = await post("/api/app", { desktop: e.target.checked });
-  if (r.error) { $("desk-msg").textContent = r.error; e.target.checked = !e.target.checked; } else { appState = r; renderApp(); $("desk-msg").textContent = r.desktop ? "On your desktop." : "Removed from your desktop."; }
+  if (r.error) { $("desk-msg").textContent = r.error; e.target.checked = !e.target.checked; } else { appState = r; renderApp(); $("desk-msg").textContent = r.desktop ? "Shortcut added." : "Shortcut removed."; }
 };
 fetch("/api/app").then((r) => r.json()).then((s) => { appState = s; renderApp(); showIcon(s.icon); });
 
 /* ---------- update: a newer build on GitHub, offered once per launch ---------- */
 fetch("/api/update").then((r) => r.json()).then((u) => {
   if (!u.available) return;
-  const b = $("update"); b.querySelector("span").textContent = `Monolith build ${u.build} is out`;
+  const b = $("update"); b.querySelector("span").textContent = `A new Monolith is ready (build ${u.build})`;
   b.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add("on")));
   $("update-later").onclick = () => { b.classList.remove("on"); setTimeout(() => { b.hidden = true; }, 400); };
   $("update-go").onclick = async (e) => {
-    e.target.disabled = true; b.querySelector("span").textContent = "Downloading…";
+    e.target.disabled = true; b.querySelector("span").textContent = "Downloading update…";
     const r = await post("/api/update");
-    b.querySelector("span").textContent = r.error ? r.error : "Installing: Monolith will close";
-    if (r.error) e.target.disabled = false;
+    b.querySelector("span").textContent = r.error ? "Update failed. The reason is in Logs." : "Installing. Monolith will close.";
+    if (r.error) { e.target.disabled = false; e.target.textContent = "Try again"; }
   };
 });
 

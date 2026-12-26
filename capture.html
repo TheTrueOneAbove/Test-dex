@@ -97,16 +97,16 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
     <rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M9.5 8.5l5 5M14.5 8.5l-5 5"/></svg>
   <span class="busy" aria-hidden="true"></span>
   <h1 id="t">Your phone's desktop, on this PC</h1>
-  <p id="d">Connect the phone to an HDMI capture card and its picture shows up here, untouched, at the card's own frame rate, with the card's sound if it has any.</p>
+  <p id="d">Plug your phone into an HDMI capture card to see its screen here, at the card's full frame rate, with sound if the card has it.</p>
   <button id="go" class="primary">Start viewing</button>
   <ol class="steps land">
     <li>Connect the phone to the capture card with a USB-C to HDMI adapter. The phone needs video output over USB-C.</li>
     <li>Plug the card into this PC, into a USB 3 port (often blue) if the card supports it.</li>
-    <li>Click Start viewing, then allow the camera and microphone: the browser lists the card as a camera and its sound as a microphone. If this PC has other cameras, pick the card in the bar at the top.</li>
+    <li>Click Start viewing, then allow the camera and microphone. The browser lists the card as a camera, and its sound as a microphone. If this PC has other cameras, pick the card in the top bar.</li>
   </ol>
   <p class="foot land">Runs in Chrome or Edge with nothing to install, and the picture stays on this PC. A school or work PC can still block the camera by policy. Plug the keyboard and mouse into the phone's USB hub.</p>
 </div></div>
-<div id="bar"><select id="dev" aria-label="Capture device"></select>
+<div id="bar"><select id="dev" aria-label="Capture card"></select>
   <select id="res" aria-label="Resolution">
     <option value="auto">Auto (1080p 60)</option><option value="3840x2160@30">4K 30</option><option value="2560x1440@60">1440p 60</option>
     <option value="1920x1080@60">1080p 60</option><option value="1920x1080@30">1080p 30</option><option value="1280x720@60">720p 60</option>
@@ -116,7 +116,7 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   <span id="kb"></span><button id="full" class="ghost">Full screen</button></div>
 <div id="hud"></div>
 <div id="hint" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75 14.5 13.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3M8 11.5v.01"/></svg>
-  <span>Under 50 fps: set the phone's external display to 1920×1080. A 4K signal usually comes out of a capture card at 30 fps.</span></div>
+  <span>Below 50 fps. On the phone, set the external screen to 1920 × 1080. Most capture cards only do 30 fps at 4K.</span></div>
 <button id="tap" class="primary" hidden>Click to start</button>
 <script>
 // errors in this page go to Monolith's log (the app has no console to show them)
@@ -132,8 +132,8 @@ const say = (t, d = "", state = "error") => { $("t").textContent = t; $("d").tex
 // what went wrong, in words, and what to do about it
 const why = (e) => e.name === "NotAllowedError" ? ["Camera access is blocked", STANDALONE
     ? "Click the camera or lock icon in the address bar, allow the camera for this site, then try again. A school or work PC may block it by policy."
-    : "Allow the camera if Monolith asks. Otherwise check that camera access for desktop apps is on in Windows Settings, Privacy & security, Camera, then try again."]
-  : e.name === "NotFoundError" ? ["No capture card found", "Plug the card in. This window reconnects by itself.", "empty"]
+    : "Allow the camera if Monolith asks. Otherwise check that camera access for desktop apps is on in Windows Settings › Privacy & security › Camera, then try again."]
+  : e.name === "NotFoundError" ? ["No capture card found", "Plug in the card. This window finds it automatically.", "empty"]
   : e.name === "NotReadableError" ? ["The capture card is busy", "Another app is using it (OBS, Teams, Camera…). Close that app, then try again."]
   : ["Can't open the capture card", String(e.message || e)];
 
@@ -171,8 +171,8 @@ async function cardModes(cam) {
 }
 function fillRes() {
   if (!modes.length) $("res").innerHTML = MENU;
-  else $("res").replaceChildren(Object.assign(document.createElement("option"), { value: "auto", textContent: "Auto (best uncompressed)" }),
-    ...modes.map((m) => Object.assign(document.createElement("option"), { value: `${m.w}x${m.h}@${m.fps}`, textContent: `${m.h}p ${Math.round(m.fps)} · ${m.fmt}` })));
+  else $("res").replaceChildren(Object.assign(document.createElement("option"), { value: "auto", textContent: "Auto (best quality)" }),
+    ...modes.map((m) => Object.assign(document.createElement("option"), { value: `${m.w}x${m.h}@${m.fps}`, textContent: `${m.h}p ${Math.round(m.fps)}${m.fmt === "MJPEG" ? " · compressed" : ""}` })));
   $("res").value = saved(); if (!$("res").value) $("res").value = "auto";
 }
 // Auto: the biggest uncompressed mode that is smooth (50+ fps, else 30+). A USB 2.0 card often has none at 1080p60:
@@ -221,7 +221,7 @@ function render(track) {
   })();
   return true;
 }
-function hud(fps) { $("hud").textContent = `${shown}${fps ? ` @ ${fps} fps` : ""}${tag}${stream?.getAudioTracks().length ? " · audio" : " · no audio"}`; }
+function hud(fps) { $("hud").textContent = `${shown}${fps ? ` @ ${fps} fps` : ""}${tag}${stream?.getAudioTracks().length ? " · sound" : " · no sound"}`; }
 
 // measured frame rate (what the card really delivers), not the one we asked for
 setInterval(() => {
@@ -234,8 +234,8 @@ setInterval(() => {
 
 async function reopen() {
   try {
-    const { cams, mics } = await devices(); $("dev").replaceChildren(...cams.map((d, i) => Object.assign(document.createElement("option"), { value: d.deviceId, textContent: d.label || `Device ${i + 1}` })));
-    if (!cams.length) { stream = null; return say("No capture card found", "Plug the card in. This window reconnects by itself.", "empty"); }
+    const { cams, mics } = await devices(); $("dev").replaceChildren(...cams.map((d, i) => Object.assign(document.createElement("option"), { value: d.deviceId, textContent: d.label || `Video input ${i + 1}` })));
+    if (!cams.length) { stream = null; return say("No capture card found", "Plug in the card. This window finds it automatically.", "empty"); }
     const want = localStorage.getItem("capCard"), cam = cams.find((d) => d.deviceId === want) || cams[0];
     if (stream?.active && stream.getVideoTracks()[0]?.readyState === "live" && cams.some((d) => d.deviceId === openId)) { $("dev").value = openId; return say(""); }
     await open(cam, mics);
@@ -255,7 +255,7 @@ $("dev").onchange = async (e) => { localStorage.setItem("capCard", e.target.valu
 navigator.mediaDevices?.addEventListener("devicechange", () => started && setTimeout(() => granted ? reopen() : start(), 400));
 $("res").value = saved();
 $("res").onchange = async (e) => { localStorage.setItem("capRes", e.target.value); const { cams, mics } = await devices(); const c = cams.find((d) => d.deviceId === openId) || cams[0];
-  c && open(c, mics).catch((x) => x.name === "NotReadableError" ? say(...why(x)) : say("The card can't do that resolution", String(x.message || x))); };
+  c && open(c, mics).catch((x) => x.name === "NotReadableError" ? say(...why(x)) : (reportError(x), say("The card can't do that resolution", "Pick another resolution in the top bar."))); };
 $("tap").onclick = () => v.play().then(() => $("tap").hidden = true);
 // in full screen, keyboard lock keeps Esc for the phone (browser fallback; Monolith's own window swallows Esc in native.py)
 $("full").onclick = () => window.pywebview?.api ? window.pywebview.api.toggle_fullscreen()   // Monolith's own window
@@ -284,7 +284,7 @@ const kbStatus = (t, on = false) => { $("kb").textContent = t; $("kb").className
 const report = () => send({ t: "kb", m: mods, k: held.slice(-6) });   // full state every time: nothing can stick
 
 const mode = () => $("input").value;   // kbm | kb | mouse
-const LOCKED_HINT = window.pywebview ? "Mouse on phone · hold Esc or press Win to get it back" : "Mouse on phone · Esc to get it back";
+const LOCKED_HINT = window.pywebview ? "Mouse is on the phone · hold Esc for 5 s or press the Windows key to get it back" : "Mouse is on the phone · press Esc to get it back";
 // Esc: one tap per press however long it's held (no Esc spam in games); held 5 s, it gives the mouse back.
 // Monolith's window calls this from its Esc hook (native.py); a plain browser gets the keydown instead.
 let escDown = false, escT = 0;
@@ -365,7 +365,7 @@ function connect(serial) {
     setTimeout(() => wantPhone === serial && !ws && connect(serial), retryMs); retryMs = Math.min(retryMs * 2, 30000); };
 }
 $("phone").onchange = (e) => connect(e.target.value);
-const idleHint = () => mode() === "kb" ? "Typing goes to the phone" : "Click the picture to use the mouse";
+const idleHint = () => mode() === "kb" ? "Typing goes to the phone" : "Click the picture to control the phone";
 $("input").value = localStorage.getItem("capInput") || "kbm";
 // a new session, so the old one's virtual keyboard/mouse leave the phone; mouse only never plugs in a keyboard
 $("input").onchange = (e) => { localStorage.setItem("capInput", e.target.value); wantPhone && connect(wantPhone); };
@@ -378,12 +378,12 @@ async function phones() {
     const list = st.devices.filter((d) => d.state === "device");
     const cur = $("phone").value;
     $("phone").replaceChildren(Object.assign(document.createElement("option"), { value: "", textContent: "Keyboard & mouse: off" }),
-      ...list.map((d) => Object.assign(document.createElement("option"), { value: d.serial, textContent: `Keyboard & mouse → ${d.model}` })));
+      ...list.map((d) => Object.assign(document.createElement("option"), { value: d.serial, textContent: `Keyboard & mouse › ${d.model}` })));
     const saved = localStorage.getItem("capPhone");
     const pick = list.some((d) => d.serial === cur) ? cur : saved === "off" ? "" : list.find((d) => d.serial === saved)?.serial ?? (list.length === 1 ? list[0].serial : "");
     $("phone").value = pick;
     if (pick !== (wantPhone || "") && pick) connect(pick);
-    else if (!pick && wantPhone && !list.length) kbStatus("Phone not found: connect it by USB or pair it over Wi-Fi in Monolith");
+    else if (!pick && wantPhone && !list.length) kbStatus("Phone not found. Plug it in by USB, or pair it over Wi-Fi in Monolith › Capture card.");
   } catch { /* Monolith is restarting */ }
 }
 if (STANDALONE) ["phone", "input", "kb"].forEach((id) => { $(id).hidden = true; });   // keyboard + mouse plug into the phone's hub

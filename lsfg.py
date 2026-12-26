@@ -24,13 +24,13 @@ PRESETS = {  # ordered from least to most demanding
     "potato": dict(label="Potato", cost="Minimal", mode="FIXED", multiplier=2, target=60, flow=25, perf=True, capture="DXGI", scaling="OFF",
                    note="Cheapest possible: lighter model, quarter motion detail. For weak or integrated GPUs."),
     "performance": dict(label="Performance", cost="Very light", mode="FIXED", multiplier=2, target=60, flow=50, perf=True, capture="DXGI", scaling="OFF",
-                        note="2x with the lighter model and half motion detail. Small artifacts, big saving."),
+                        note="2× with the lighter model and half motion detail. Small artifacts, big saving."),
     "balanced": dict(label="Balanced", cost="Light", mode="FIXED", multiplier=2, target=60, flow=75, perf=False, capture="WGC", scaling="OFF",
-                     note="2x with slightly reduced motion detail. The one to leave on."),
+                     note="2× with slightly reduced motion detail. The one to leave on."),
     "quality": dict(label="Quality", cost="Medium", mode="FIXED", multiplier=2, target=60, flow=100, perf=False, capture="WGC", scaling="OFF",
-                    note="2x at full motion detail. Cleanest picture; keep your GPU under ~90% busy."),
+                    note="2× at full motion detail. Cleanest picture; keep your GPU under ~90% busy."),
     "jensen": dict(label="Jensen Huang", cost="Extreme", mode="FIXED", multiplier=4, target=60, flow=100, perf=False, capture="WGC", scaling="OFF",
-                   note="4x: three of every four frames are generated. Full detail, heaviest model. Needs a big GPU and "
+                   note="4×: three of every four frames are generated. Full detail, heaviest model. Needs a big GPU and "
                         "a steady base frame rate; the more you buy, the more you save."),
 }
 MODES = ("FIXED", "ADAPTIVE")

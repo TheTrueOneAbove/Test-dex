@@ -301,8 +301,6 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .phone .flash { position: relative; flex: none; width: 7em; height: 7em; border-radius: 50%; transform: translateZ(1px);
                   background: radial-gradient(circle at 40% 35%, #fffbe8, #e9dcb4 60%, #b7a77c); box-shadow: 0 0 0 1.3em #141416, 0 0 0 1.8em rgba(255,255,255,.12); }
   .phone .sensor { position: relative; flex: none; width: 4em; height: 4em; border-radius: 50%; background: #0a0a0b; box-shadow: 0 0 0 .8em #1e1f22; }
-  .phone .logo { position: absolute; bottom: 14%; width: 100%; text-align: center; font-size: 6.5em; letter-spacing: .32em; color: rgba(255,255,255,.5); font-weight: 600; }
-  .phone.light .logo { color: rgba(0,0,0,.32); }
   .phone .pear { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%) translateZ(1px); opacity: .9; }
   .phone-shadow { width: 120px; height: 18px; margin-top: 1.1rem; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.65), transparent); filter: blur(4px); }
 
@@ -323,6 +321,10 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   /* dragging a phone must spin it, not select the text around it */
   .reveal, .hero .stage { -webkit-user-select: none; user-select: none; }
   .hero .stage { min-width: 12rem; cursor: grab; touch-action: none; } .hero .stage:active { cursor: grabbing; }
+  /* the phone stands on the page, no box: a 320px stage, with its own floor shadow (drawn in 3D, or .phone-shadow) */
+  .hero .stage { width: 15rem; height: 320px; }
+  #rstage { width: 280px; height: 420px; }
+  .stage > canvas.phone3d { display: block; width: 100%; height: 100%; }
 
   /* frame gen */
   .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.4rem, 1fr)); gap: var(--s2); }
@@ -819,7 +821,7 @@ function modelInfo(s) {
   const code = /(?:SM[-_ ]?)?(G99[0168]|S90[168]|S91[168]|S711|S92[168]|S721|S93[1678]|S731)/i.exec(s)?.[1]?.toUpperCase();
   if (code) { const [name, gen, tier] = MODELS[code]; return { brand: "samsung", name, gen, tier }; }
   const m = /Galaxy\s*S(2[1-5])\s*(Ultra|\+|FE|Edge)?/i.exec(s);   // "Galaxy S24 Ultra"
-  if (m) return { brand: "samsung", name: `Galaxy S${m[1]}${m[2] ? (m[2] === "+" ? "+" : " " + m[2]) : ""}`, gen: +m[1], tier: /ultra/i.test(m[2] || "") ? "ultra" : "base" };
+  if (m) return { brand: "samsung", name: `Galaxy S${m[1]}${m[2] ? (m[2] === "+" ? "+" : " " + m[2]) : ""}`, gen: +m[1], tier: /ultra|edge/i.test(m[2] || "") ? m[2].toLowerCase() : "base" };
   const px = /Pixel\s*(\d{1,2})\s*(Pro\s*XL|Pro\s*Fold|Pro|XL|a)?\b/i.exec(s);   // "Pixel 8 Pro", "Pixel 9a"
   if (px && +px[1] >= 6 && +px[1] <= 10) {
     const kind = (px[2] || "").replace(/\s+/g, " ").trim();
@@ -872,17 +874,34 @@ const laser = (d, dark = false) => { const n = sensor(); Object.assign(n.style, 
   boxShadow: "0 0 0 .5em #0b0b0c" }); return n; };
 const gap = (n) => Object.assign(el("i"), { style: `position:relative;flex:none;width:${n}em` });
 
+// The phone's colours, shared by the 3D model and the CSS fallback
+function phoneColors(info) {
+  const c = { matte: false };
+  if (info.brand === "samsung") {
+    [c.frame, c.back] = COLORS[info.gen] || COLORS[0];
+    if (info.gen < 24 && info.tier === "ultra") [c.frame, c.back] = ["#5a5a5f", "#2f3035"];
+    if (info.gen === 25 && info.tier === "ultra") { [c.frame, c.back] = ["#c3c4c2", "#dcdddb"]; c.matte = true; }   // Titanium Whitesilver, frosted
+    c.titanium = info.tier === "ultra" && info.gen >= 24;
+    c.ring = info.gen === 25 ? "#2a2b2f" : info.gen >= 23 ? c.frame : undefined;   // rings match the frame since the S23; black on the S25s
+  } else if (info.brand === "pixel") {
+    const g = info.gen, pro = info.tier === "pro";
+    [c.frame, c.back] = PIXEL_COLORS[g];
+    if (pro) c.frame = "#c4c7cc";
+    c.matte = g >= 9 || (g === 8 && pro);
+  } else {
+    const hue = info.seed % 360;
+    c.frame = `hsl(${hue}, 10%, 74%)`; c.back = `hsl(${hue}, 42%, 62%)`; c.matte = true;
+  }
+  return c;
+}
+
 function buildPhone(info) {
   const p = el("div", { className: "phone " + info.brand }), rear = el("div", { className: "face rear" });
-  let frame, back;
+  const { frame, back, matte } = phoneColors(info);
+  if (matte) p.classList.add("matte");
   if (info.brand === "samsung") {
-    [frame, back] = COLORS[info.gen] || COLORS[0];
-    if (info.gen < 24 && info.tier === "ultra") [frame, back] = ["#5a5a5f", "#2f3035"];
     if (info.gen === 24) p.classList.add("dark");
-    if (info.gen === 25) {          // silver: Silver Shadow (S25/S25+), Titanium Whitesilver with a frosted back (Ultra)
-      p.classList.add("light");
-      if (info.tier === "ultra") { [frame, back] = ["#c3c4c2", "#dcdddb"]; p.classList.add("matte"); }
-    }
+    if (info.gen === 25) p.classList.add("light");   // silver: Silver Shadow (S25/S25+), Titanium Whitesilver (Ultra)
     if (info.tier === "ultra") { p.classList.add("ultra"); if (info.gen === 25) p.style.setProperty("--r", "17px"); }   // the S25 Ultra has rounder corners
     if (info.tier === "edge") p.style.setProperty("--t", "9px");
     const dark = info.gen === 25, ultra = info.tier === "ultra", ring = undefined;   // black lens rings on the S25 series only; S22-S24 silver
@@ -900,12 +919,8 @@ function buildPhone(info) {
       rear.append(at(lens(26, { dark, lift: 2.5, ring }), 14, 16), at(lens(26, { dark, lift: 2.5, ring }), 14, 49), at(lens(26, { dark, lift: 2.5, ring }), 14, 82),
         at(flash(), 50, 24, 1));
     }
-    rear.append(el("div", { className: "logo", textContent: "SAMSUNG" }));
   } else if (info.brand === "pixel") {
     const g = info.gen, pro = info.tier === "pro";
-    [frame, back] = PIXEL_COLORS[g];
-    if (pro) frame = "#c4c7cc";
-    if (g >= 9 || (g === 8 && pro)) p.classList.add("matte");
     const lenses = (d) => pro ? [lens(d, { dark: true }), lens(d, { dark: true }), lens(d, { dark: true })] : [lens(d, { dark: true }), lens(d, { dark: true })];
     if (g === 6) {                  // two-tone back and a black glass visor right across
       const upper = el("b"); Object.assign(upper.style, { left: 0, right: 0, top: 0, height: "56em", borderRadius: "var(--r) var(--r) 0 0",
@@ -923,11 +938,7 @@ function buildPhone(info) {
       rear.append(mod(10, 26, pro ? 114 : 92, 40, "20em", metal(frame), [gap(5), pill(...lenses(20)), el("i", { style: "position:relative;flex:1" }),
         flash(), ...(pro ? [gap(4), sensor()] : []), gap(9)], { depth: 4, side: frame, style: { gap: "4em" } }));
     }
-    rear.append(el("div", { className: "logo", textContent: "G", style: "font-size:11em;letter-spacing:0;bottom:11%;font-weight:500" }));
   } else {                          // Pear: a frosted square bump with lenses on the diagonal, and a pear on the back
-    const hue = info.seed % 360;
-    frame = `hsl(${hue} 10% 74%)`; back = `hsl(${hue} 42% 62%)`;
-    p.classList.add("matte");
     rear.append(mod(10, 10, 62, 62, "17em", `linear-gradient(140deg, color-mix(in srgb, ${back} 70%, #fff), color-mix(in srgb, ${back} 90%, #000))`,
       [lens(24), flash(), sensor(), lens(24)], { side: back, style: { display: "grid", gridTemplateColumns: "1fr 1fr", placeItems: "center", padding: "4em" } }),
       el("div", { className: "pear", innerHTML: '<svg viewBox="0 0 24 30" width="30" height="38"><path d="M12 6c-1-3 0-5 2-6-1 2-1 4 0 6 3 0 5 2 5 6 0 3 4 6 4 11 0 4-5 7-11 7S1 27 1 23c0-5 4-8 4-11 0-4 3-6 7-6z" fill="rgba(255,255,255,.6)"/></svg>' }));
@@ -955,14 +966,16 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 
 // Idle sway + drag to rotate (1:1 with the pointer), one rAF loop per phone. Released, it keeps the finger's velocity,
 // decelerates like a scroll (rate .998), then a rotation spring (damping .8) carries that same velocity into the sway.
-function spin(host, phone, { drag = true, from = -18, response = .6 } = {}) {
+// pose(rx, ry) draws the phone at that rotation (degrees). At rest it shows the back three-quarters, cameras in view.
+const REST = 162;
+function spin(host, pose, { drag = true, from = REST, response = .6 } = {}) {
   let ry = from, vy = 0, rx = 0, dragging = false, idle = true, idleT, raf, prev = performance.now(), hist = [];
   const t0 = prev, still = reducedMotion(), ctl = new AbortController(), k = .45;   // degrees per pixel dragged
   const tick = (now) => {
     if (!host.isConnected) return;
     const dt = Math.min((now - prev) / 1000, 1 / 20), t = (now - t0) / 1000; prev = now;
     if (!dragging) {
-      const sway = still ? -18 : Math.sin(t * .6) * 24 - 18, near = sway + 360 * Math.round((ry - sway) / 360);   // nearest turn: never unwind
+      const sway = still ? REST : Math.sin(t * .6) * 24 + REST, near = sway + 360 * Math.round((ry - sway) / 360);   // nearest turn: never unwind
       if (idle && Math.abs(vy) < 90) {                                   // spring: same velocity, no seam
         const kk = (2 * Math.PI / response) ** 2, c = 4 * Math.PI * .8 / response;
         vy += (-kk * (ry - near) - c * vy) * dt;
@@ -970,8 +983,7 @@ function spin(host, phone, { drag = true, from = -18, response = .6 } = {}) {
       ry += vy * dt;
       rx += ((idle && !still ? Math.sin(t * .8) * 4 : 0) - rx) * (1 - Math.exp(-dt * 5));
     }
-    phone.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
-    phone.style.setProperty("--sheen", (((ry % 360) + 360) % 360 / 360).toFixed(3));   // reflections slide as it turns
+    pose(rx, ry);
     raf = requestAnimationFrame(tick);
   };
   if (drag) {
@@ -989,22 +1001,39 @@ function spin(host, phone, { drag = true, from = -18, response = .6 } = {}) {
 }
 
 /* device hero + the cinematic reveal when a phone connects */
+// The real-time 3D phone (phone3d.js) when WebGL works; otherwise, or if the GPU context is lost, the CSS phone.
+const phone3d = import("/phone3d.js").then((m) => m.ready()).catch(() => null);   // resolves to the API or null
+function mountPhone(host, info, p3, opts) {
+  const v = p3?.mount(host, info, phoneColors(info), opts);
+  if (v) return v;
+  const phone = buildPhone(info); host.replaceChildren(phone, el("div", { className: "phone-shadow" }));
+  return { dispose() {}, pose(rx, ry) {
+    phone.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+    phone.style.setProperty("--sheen", (((ry % 360) + 360) % 360 / 360).toFixed(3));   // reflections slide as it turns
+  } };
+}
 let heroKey = "", stopHero = null; const seen = new Set();
-function showHero(info) {
-  const key = info.name + info.gen; if (key === heroKey) return; heroKey = key; stopHero?.();
-  const host = $("hero"), phone = buildPhone(info); host.hidden = false;
-  host.replaceChildren(phone, el("div", { className: "phone-shadow" })); stopHero = spin(host, phone);
+async function showHero(info) {
+  const key = info.name + info.gen; if (key === heroKey) return; heroKey = key;
+  const p3 = await phone3d; if (heroKey !== key) return;   // a different phone (or none) arrived while it loaded
+  stopHero?.();
+  const host = $("hero"); host.hidden = false;
+  const ph = mountPhone(host, info, p3, { onLost: () => { if (heroKey === key) { heroKey = ""; showHero(info); } } });
+  const stop = spin(host, ph.pose); stopHero = () => { stop(); ph.dispose(); };
 }
 // The reveal stays until the user clicks (or presses Esc). Everything is driven by springs from one rAF loop, so a
 // phone plugged in while the reveal is closing simply turns it around from wherever it is. It leaves the way it came:
 // shrinking back down, with the backdrop blur thinning out as it goes.
 let revealStop, rv = null;
-function reveal(info, sub) {
+async function reveal(info, sub) {
   const box = $("reveal"), stage = $("rstage"), meta = box.querySelector(".meta"), reduce = reducedMotion();
+  const p3 = await Promise.race([phone3d, new Promise((r) => setTimeout(r, 1500, null))]);   // slow to load: use the CSS phone
   revealStop?.();
-  const phone = buildPhone(info); stage.replaceChildren(phone, el("div", { className: "phone-shadow" }));
+  // the stage is scaled up to 1.12x while it shows, so render that much sharper; the reveal hides the hero, which stops drawing
+  const ph = mountPhone(stage, info, p3, { exclusive: true, onLost: () => { if (revealStop === stop) { revealStop(); revealStop = null; reveal(info, sub); } } });
   $("rname").textContent = info.name; $("rsub").textContent = sub || "Connected";
-  revealStop = spin(stage, phone, { from: reduce ? -18 : -190, response: .9 });   // turns round into view
+  const spinStop = spin(stage, ph.pose, { from: reduce ? REST : REST - 172, response: .9 });   // turns round into view
+  const stop = () => { spinStop(); ph.dispose(); }; revealStop = stop;
   if (!rv) rv = { p: spring(0, 1, .55), m: spring(0, 1, .5), press: spring(1, 1, .15), raf: 0, prev: 0 };
   rv.open = true; rv.at = performance.now(); rv.p.response = .55; rv.p.target = 1;
   box.hidden = false; box.classList.add("on");

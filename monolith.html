@@ -52,8 +52,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   /* one frame for every page, so the title never moves between tabs; forms keep a 720px measure inside it */
   .page { max-width: 55rem; margin-inline: auto; padding: var(--s10) var(--s8) 4rem; }
   :where(.page > :not(.hero, .specs)) { max-width: 45rem; }
-  .page:not([hidden]) { animation: pageIn var(--dur-in) var(--ease-out) both; }
-  @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } }
+  .page:not([hidden]) { animation: fade var(--dur-in) var(--ease-out) both; }   /* tab switch: a fade in place, nothing moves */
   h1 { font-size: var(--fs-2xl); line-height: 1.15; letter-spacing: -.025em; font-weight: 650; margin: 0; text-wrap: balance; }
   .lede { color: var(--muted); margin: var(--s2) 0 var(--s12); max-width: 34rem; text-wrap: pretty; }
   /* group heading: sentence case, aligned with the row text inside the group */
@@ -93,7 +92,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   /* status: always a dot AND words, never colour alone */
   .dot { width: .5rem; height: .5rem; border-radius: 50%; flex: none; background: var(--faint); }
   .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
-  .dot.live { background: var(--accent); animation: live 2s var(--ease) infinite; }
+  .dot.live { background: var(--accent); animation: live var(--dur-pulse) var(--ease) infinite; }
   @keyframes live { 50% { opacity: .45; } }
   .chip { display: inline-flex; align-items: center; height: 1.375rem; padding: 0 .5rem; border-radius: 999px;
           font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; color: var(--muted); background: rgba(255, 255, 255, .06); }
@@ -115,8 +114,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .device .meta { display: block; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .device .tag { margin-left: auto; }
   /* first appearance only: rows arrive one after another (never on a refresh) */
-  .enter { animation: rise var(--dur-in) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
-  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  .enter { animation: rise var(--dur-in) var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 4) * 40ms); }   /* stagger stops at the 5th row */
 
   /* segmented control: sunken track, raised thumb that glides (JS: segGlide) */
   .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(6.5rem, 1fr); width: fit-content; padding: 2px; gap: 2px;
@@ -137,7 +135,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
                        background: rgba(255, 255, 255, .34); cursor: pointer; transition: background-color var(--dur-in) var(--ease); }
   input[role=switch]::before { content: ""; position: absolute; top: 2px; left: 2px; width: 1.125rem; height: 1.125rem; border-radius: 999px;
                                background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(0, 0, 0, .06);
-                               transition: transform 350ms var(--ease-out), width var(--dur-fast) var(--ease); }   /* ~ a critically damped spring */
+                               transition: transform var(--dur-slow) var(--ease-out), width var(--dur-fast) var(--ease); }
   input[role=switch]:checked { background: var(--accent-fill); }
   input[role=switch]:checked::before { background: var(--on-accent); }   /* white, or black on a light accent (White, Yellow) */
   input[role=switch]:checked::before { transform: translateX(1rem); }
@@ -155,6 +153,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   details[open] summary::before { transform: rotate(225deg) translate(-2px, 0); }
   summary:hover { color: var(--ink); }
   details .fields { margin-top: var(--s3); }
+  details[open] > :not(summary) { animation: rise var(--dur-in) var(--ease-out); }   /* shortcut: opening fades up, closing snaps (no height animation), fine for one disclosure */
 
   /* buttons: 32px, press is instant (60 ms down), release eases back.
      .primary = accent; .ghost = the secondary (raised) button, name kept because JS creates it; .text = text only; .danger = red */
@@ -181,8 +180,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .msg { font-size: var(--fs-sm); color: var(--muted); white-space: pre-wrap; }
   .msg.err, .hint.err, .seg-note.err { color: var(--bad); }
   .busy::after { content: ""; width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
-                 animation: turn .7s linear infinite; }
-  @keyframes turn { to { transform: rotate(360deg); } }
+                 animation: turn var(--dur-spin) linear infinite; }
 
   /* no phone: the form waits, dimmed and out of the tab order (render() sets inert) */
   .page[data-page="launch"] > [inert], .page[data-page="launch"] > h2:has(+ [inert]) { opacity: .4; transition: opacity var(--dur-in) var(--ease); }
@@ -213,7 +211,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .specs .row + .row { background: linear-gradient(var(--hair), var(--hair)) no-repeat var(--s4) 0 / 100% 1px; }
   .specs dt { flex: none; } .specs dd { margin: 0; min-width: 0; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .skeleton { height: 12rem; background: linear-gradient(90deg, var(--panel) 30%, var(--raised) 50%, var(--panel) 70%) 0 0/300% 100%;
-              animation: shimmer 1.4s var(--ease) infinite; }
+              animation: shimmer var(--dur-shimmer) var(--ease) infinite; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
   /* Appearance: each tile carries data-theme, so its thumbnail draws in that theme; selected = accent ring with a clear gap */
@@ -262,7 +260,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   /* centred on the content pane, not the window: --side-w is the sidebar's width */
   .toast { position: fixed; left: calc(50% + var(--side-w) / 2); bottom: var(--s6); z-index: 60; display: flex; align-items: center; gap: .55rem; padding: .625rem var(--s4);
            border-radius: var(--r-lg); background: var(--raised); color: var(--ink); font-size: var(--fs-md); font-weight: 500;
-           box-shadow: var(--shadow-float); transform: translate(-50%, .75rem); opacity: 0;
+           box-shadow: var(--shadow-float); transform: translate(-50%, var(--slide)); opacity: 0;
            backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6);
            pointer-events: none; transition: opacity var(--dur-out) var(--ease-in), transform var(--dur-out) var(--ease-in); }
   .toast.on { opacity: 1; transform: translate(-50%, 0); transition: opacity var(--dur-in) var(--ease-out), transform var(--dur-in) var(--ease-out); }
@@ -280,10 +278,6 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     .status { justify-content: center; padding: 0; } .side-foot { display: none; }
     .status > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* hidden, still read */
     .page { padding: var(--s8) var(--s5) var(--s12); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; animation-iteration-count: 1 !important; }
-    button:active { transform: none !important; }
   }
 
   /* ---- ambient light: only the glass theme has something behind the glass to blur ---- */
@@ -434,7 +428,6 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   main:focus-visible { outline-offset: -2px; }
   .reveal:focus { outline: 0; }   /* the dialog itself takes focus; its name and hint are the cue */
   input[role=switch]:hover:not(:disabled) { box-shadow: 0 0 0 99px rgba(255, 255, 255, .08) inset; }   /* lighter whatever the track colour */
-  @media (prefers-reduced-motion: reduce) { main { scroll-behavior: auto; } }
 
   /* ---- Windows High Contrast (forced colors): system colours replace fills and shadows, so state needs edges and Highlight ---- */
   @media (forced-colors: active) {
@@ -1205,7 +1198,7 @@ async function reveal(info, sub) {
   const spinStop = spin(stage, ph.pose, { from: reduce ? REST : REST - 172, response: .9 });   // turns round into view
   const stop = () => { spinStop(); ph.dispose(); }; revealStop = stop;
   if (!rv) rv = { p: spring(0, 1, .55), m: spring(0, 1, .5), press: spring(1, 1, .15), raf: 0, prev: 0 };
-  rv.open = true; rv.at = performance.now(); rv.p.response = .55; rv.p.target = 1;
+  rv.open = true; rv.at = performance.now(); rv.p.response = reduce ? .1 : .55; rv.m.response = reduce ? .1 : .5; rv.p.target = 1;   // reduced: a ~120 ms fade
   if (!box.contains(document.activeElement)) revealFrom = document.activeElement;   // a second phone while open: keep the first origin
   box.hidden = false; box.classList.add("on");
   for (const n of box.parentElement.children) if (n !== box) n.inert = true;           // the page behind can't be reached
@@ -1213,7 +1206,7 @@ async function reveal(info, sub) {
   if (!rv.raf) { rv.prev = performance.now(); rv.raf = requestAnimationFrame(revealFrame); }
   function revealFrame(now) {
     const dt = Math.min((now - rv.prev) / 1000, 1 / 20); rv.prev = now;
-    rv.m.target = rv.open && now - rv.at > 350 ? 1 : 0;              // name and hint follow the phone in
+    rv.m.target = rv.open && (reduce || now - rv.at > 350) ? 1 : 0;   // name and hint follow the phone in
     const p = rv.p.step(dt), m = rv.m.step(dt), press = rv.press.step(dt), c = Math.max(0, Math.min(1, p));
     box.style.opacity = Math.min(1, c * 1.6);
     if (!reduce) {
@@ -1230,7 +1223,7 @@ async function reveal(info, sub) {
 }
 function closeReveal(kb) {
   if (!rv?.open) return;
-  rv.open = false; rv.p.response = .4; rv.p.target = 0; rv.press.target = 1; $("reveal").classList.remove("on");
+  rv.open = false; rv.p.response = reducedMotion() ? .1 : .4; rv.p.target = 0; rv.press.target = 1; $("reveal").classList.remove("on");
   for (const n of $("reveal").parentElement.children) n.inert = false;
   // back where focus was; if that was nowhere (or it was re-rendered away), a keyboard user gets the current tab
   if (revealFrom?.isConnected && revealFrom !== document.body) revealFrom.focus();

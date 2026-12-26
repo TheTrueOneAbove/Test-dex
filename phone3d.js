@@ -312,14 +312,15 @@ function mount(host, info, colors, { onLost, exclusive = false } = {}) {
   const canvas = document.createElement("canvas"); canvas.className = "phone3d"; canvas.style.cssText = "display:block;width:100%;height:100%"; canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", info.name || "Phone");
   host.replaceChildren(canvas);
   const v = { host, canvas, ctx: canvas.getContext("2d"), exclusive, onLost, visible: true, ready: false, dirty: true, rx: 0, ry: 0, ...makeScene(info, colors) };
-  const io = new IntersectionObserver(([e]) => { v.visible = e.isIntersecting; if (v.visible && v.dirty) draw(v); }); io.observe(host);
+  const io = new IntersectionObserver((es) => { v.visible = es.at(-1).isIntersecting; if (v.visible && v.dirty) draw(v); }); io.observe(host);
   const ro = new ResizeObserver(() => { v.dirty = true; draw(v); }); ro.observe(host);
   v.pose = (rx, ry) => {
     if (rx === v.rx && ry === v.ry && !v.dirty) return;
     v.rx = rx; v.ry = ry; const r = ry * Math.PI / 180;
     v.pivot.rotation.set(-rx * Math.PI / 180, r, 0, "YXZ"); v.tight.rotation.y = r; v.dirty = true; draw(v);
   };
-  v.dispose = () => { if (!views.delete(v)) return; io.disconnect(); ro.disconnect(); dispose3(v.scene); canvas.remove(); };
+  v.dispose = () => { if (!views.delete(v)) return; io.disconnect(); ro.disconnect(); dispose3(v.scene); canvas.remove();
+    for (const o of views) if (o.dirty) draw(o); };   // the reveal is gone: the hero it covered may be at rest, with no pose() coming
   views.add(v);
   // compile off the main thread where the browser can (KHR_parallel_shader_compile), then show
   R.compileAsync(v.scene, v.camera).catch(() => {}).then(() => { if (!views.has(v)) return; v.ready = true; v.dirty = true; draw(v); });

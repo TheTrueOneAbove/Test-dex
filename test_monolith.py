@@ -1,3 +1,4 @@
+import io
 import tempfile
 import os
 import unittest
@@ -836,6 +837,16 @@ class NewerBuild(unittest.TestCase):
         self.assertIsNone(monolith.newer_build("1.0.36", "build-9"))   # numbers, not strings
         self.assertIsNone(monolith.newer_build("dev", "build-99"))     # running from source: never offer
         self.assertIsNone(monolith.newer_build("1.0.36", None))
+
+    def test_simultaneous_checks_ask_github_once(self):
+        def slow(*a, **k):
+            time.sleep(.1)
+            return io.BytesIO(b'{"tag_name": "build-1", "assets": []}')
+        with mock.patch.dict(monolith.UPDATE, clear=True), mock.patch("urllib.request.urlopen", side_effect=slow) as ask:
+            both = [threading.Thread(target=monolith.update_check) for _ in range(2)]
+            [t.start() for t in both]
+            [t.join() for t in both]
+        self.assertEqual(ask.call_count, 1)
 
 
 class SpringStep(unittest.TestCase):

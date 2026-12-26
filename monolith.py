@@ -691,6 +691,7 @@ def capture_modes(label):
 
 RELEASES = "https://api.github.com/repos/TheTrueOneAbove/Test-dex/releases/latest"
 UPDATE = {}  # checked once per run: GitHub allows 60 unauthenticated calls an hour
+UPDATE_LOCK = threading.Lock()
 
 
 def newer_build(current, tag):
@@ -700,19 +701,20 @@ def newer_build(current, tag):
 
 
 def update_check():
-    if not UPDATE:
-        try:
-            req = urllib.request.Request(RELEASES, headers={"User-Agent": "Monolith", "Accept": "application/vnd.github+json"})
-            with urllib.request.urlopen(req, timeout=8) as r:
-                rel = json.load(r)
-            setup = next((a["browser_download_url"] for a in rel.get("assets", []) if a["name"] == "Monolith-Setup.exe"), None)
-            build = newer_build(app_version(), rel.get("tag_name"))
-            UPDATE.update(available=bool(build and setup), build=build, url=setup, page=rel.get("html_url"))
-            log.info("update check: latest %s, running %s", rel.get("tag_name"), app_version())
-        except (OSError, ValueError, KeyError) as e:  # offline or rate-limited: just no banner, ask again next launch
-            log.info("update check failed: %s", e)
-            return {"available": False}
-    return UPDATE
+    with UPDATE_LOCK:  # two page loads at once share one request
+        if not UPDATE:
+            try:
+                req = urllib.request.Request(RELEASES, headers={"User-Agent": "Monolith", "Accept": "application/vnd.github+json"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    rel = json.load(r)
+                setup = next((a["browser_download_url"] for a in rel.get("assets", []) if a["name"] == "Monolith-Setup.exe"), None)
+                build = newer_build(app_version(), rel.get("tag_name"))
+                UPDATE.update(available=bool(build and setup), build=build, url=setup, page=rel.get("html_url"))
+                log.info("update check: latest %s, running %s", rel.get("tag_name"), app_version())
+            except (OSError, ValueError, KeyError) as e:  # offline or rate-limited: just no banner, ask again next launch
+                log.info("update check failed: %s", e)
+                return {"available": False}
+        return UPDATE
 
 
 def update_install():

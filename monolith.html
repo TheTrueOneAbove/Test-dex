@@ -194,7 +194,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   /* inline notice: a tinted row with a leading icon; never a big card, never a side stripe */
   .notice { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); margin: 0 0 var(--s8);
             border-radius: var(--r-lg); background: color-mix(in srgb, var(--warn) 5%, var(--panel)); box-shadow: var(--shadow); color: var(--muted); font-size: var(--fs-sm); }
-  .notice code { white-space: normal; overflow-wrap: anywhere; }
+  .notice code { display: inline-block; white-space: normal; overflow-wrap: break-word; }  /* a command moves to its own line before it breaks */
   .notice > svg { width: 1rem; height: 1rem; flex: none; margin-top: .125rem; color: var(--warn); }
   .notice b { display: block; color: var(--ink); font-weight: 600; font-size: var(--fs-md); }
   .notice p { margin: .125rem 0 0; }
@@ -977,7 +977,7 @@ const MODELS = { G991: ["Galaxy S21", 21, "base"], G996: ["Galaxy S21+", 21, "ba
   S911: ["Galaxy S23", 23, "base"], S916: ["Galaxy S23+", 23, "base"], S918: ["Galaxy S23 Ultra", 23, "ultra"], S711: ["Galaxy S23 FE", 23, "base"],
   S921: ["Galaxy S24", 24, "base"], S926: ["Galaxy S24+", 24, "base"], S928: ["Galaxy S24 Ultra", 24, "ultra"], S721: ["Galaxy S24 FE", 24, "base"],
   S931: ["Galaxy S25", 25, "base"], S936: ["Galaxy S25+", 25, "base"], S938: ["Galaxy S25 Ultra", 25, "ultra"], S937: ["Galaxy S25 Edge", 25, "edge"], S731: ["Galaxy S25 FE", 25, "base"] };
-const COLORS = { 21: ["#b9a7d8", "#8f7fb3"], 22: ["#5e7f6c", "#3f5a4a"], 23: ["#e6dccb", "#c9bda8"], 24: ["#0d0d0f", "#111113"], 25: ["#b4b8be", "#c6cacf"], 0: ["#6b6f78", "#3a3d44"] };
+const COLORS = { 21: ["#b9a7d8", "#8f7fb3"], 22: ["#5e7f6c", "#3f5a4a"], 23: ["#e6dccb", "#c9bda8"], 24: ["#8e8b96", "#57536a"], 25: ["#b4b8be", "#c6cacf"], 0: ["#6b6f78", "#3a3d44"] };
 const PIXEL_COLORS = { 6: ["#3c3c3c", "#e9d3c3"], 7: ["#cfd3d6", "#e8e9ea"], 8: ["#2a2c2f", "#9fb8c9"], 9: ["#d9c3c8", "#f0d6dc"], 10: ["#3a4a6a", "#4f6a95"] };
 const hash = (s) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 function modelInfo(s) {
@@ -1044,6 +1044,7 @@ function phoneColors(info) {
   if (info.brand === "samsung") {
     [c.frame, c.back] = COLORS[info.gen] || COLORS[0];
     if (info.gen < 24 && info.tier === "ultra") [c.frame, c.back] = ["#5a5a5f", "#2f3035"];
+    if (info.gen === 24 && info.tier === "ultra") { [c.frame, c.back] = ["#8a8782", "#6f6d69"]; c.matte = true; }   // Titanium Gray: black vanished on the dark page
     if (info.gen === 25 && info.tier === "ultra") { [c.frame, c.back] = ["#c3c4c2", "#dcdddb"]; c.matte = true; }   // Titanium Whitesilver, frosted
     c.titanium = info.tier === "ultra" && info.gen >= 24;
     c.ring = info.gen === 25 ? "#2a2b2f" : info.gen >= 23 ? c.frame : undefined;   // rings match the frame since the S23; black on the S25s
@@ -1130,8 +1131,8 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 
 // Idle sway + drag to rotate (1:1 with the pointer), one rAF loop per phone. Released, it keeps the finger's velocity,
 // decelerates like a scroll (rate .998), then a rotation spring (damping .8) carries that same velocity into the sway.
-// pose(rx, ry) draws the phone at that rotation (degrees). At rest it shows the back three-quarters, cameras in view.
-const REST = 162;
+// pose(rx, ry) draws the phone at that rotation (degrees). At rest it shows the back three-quarters, cameras in view. The sway stays off flat-on (180), where the sheen and the metal edge disappear.
+const REST = 156;
 // The loop only runs while the stage is on screen and the window is visible, and in reduced motion it stops at rest.
 function spin(host, pose, { drag = true, from = REST, response = .6 } = {}) {
   let ry = from, vy = 0, rx = 0, dragging = false, idle = true, idleT, raf = 0, prev = 0, t = 0, seen = true, hist = [];
@@ -1144,7 +1145,7 @@ function spin(host, pose, { drag = true, from = REST, response = .6 } = {}) {
     const dt = Math.min((now - prev) / 1000, 1 / 20); prev = now; t += dt;   // t from dt: the sway carries on where it paused
     let rest = false;
     if (!dragging) {
-      const sway = still ? REST : Math.sin(t * .6) * 24 + REST, near = sway + 360 * Math.round((ry - sway) / 360);   // nearest turn: never unwind
+      const sway = still ? REST : Math.sin(t * .6) * 9 + REST, near = sway + 360 * Math.round((ry - sway) / 360);   // nearest turn: never unwind
       if (idle && Math.abs(vy) < 90) {                                   // spring: same velocity, no seam
         const kk = (2 * Math.PI / response) ** 2, c = 4 * Math.PI * .8 / response;
         vy += (-kk * (ry - near) - c * vy) * dt;

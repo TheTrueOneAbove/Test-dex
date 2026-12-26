@@ -32,7 +32,7 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
          background: color-mix(in srgb, var(--bg) 80%, transparent); box-shadow: var(--shadow-float);
          backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
          transition: opacity var(--dur-in) var(--ease-out), transform var(--dur-slow) var(--ease-out); }
-  #bar.hide { opacity: 0; transform: translateY(-.5rem); pointer-events: none; transition: opacity var(--dur-out) var(--ease-in), transform var(--dur-out) var(--ease-in); }
+  #bar.hide { opacity: 0; transform: translateY(calc(-1 * var(--slide))); pointer-events: none; transition: opacity var(--dur-out) var(--ease-in), transform var(--dur-out) var(--ease-in); }
   #bar select { appearance: none; min-width: 0; max-width: 15rem; height: 2rem; padding: 0 1.75rem 0 .75rem; border: 0; border-radius: var(--r-md);
                 font: 500 var(--fs-sm) var(--font); color: var(--ink); text-overflow: ellipsis; cursor: pointer;
                 background: var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a94' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right .65rem center;
@@ -69,8 +69,7 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   #msg[data-state="landing"] #go { height: 2.5rem; padding: 0 1.25rem; font-size: var(--fs-md); margin-top: var(--s8); }
   #msg[data-state="error"] .ico { color: var(--bad); }
   #msg[data-state="wait"] .ico { display: none; }
-  .busy { width: 1.25rem; height: 1.25rem; margin-bottom: var(--s4); border-radius: 50%; border: 2px solid var(--faint); border-right-color: transparent; animation: turn .7s linear infinite; }
-  @keyframes turn { to { transform: rotate(360deg); } }
+  .busy { width: 1.25rem; height: 1.25rem; margin-bottom: var(--s4); border-radius: 50%; border: 2px solid var(--faint); border-right-color: transparent; animation: turn var(--dur-spin) linear infinite; }
   #msg[data-state="landing"] ~ #bar, #msg[data-state="wait"] ~ #bar { display: none; }
   .route { width: 100%; max-width: 26rem; height: auto; color: var(--faint); overflow: visible; }
   .route text { fill: var(--muted); font: 450 11px var(--font); }
@@ -78,7 +77,6 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   .steps li::marker { color: var(--faint); font-variant-numeric: tabular-nums; }
   .foot { margin-top: var(--s8) !important; padding-top: var(--s4); border-top: 1px solid var(--hair); width: 100%; font-size: var(--fs-xs); color: var(--faint); }
   @media (max-width: 600px) { #msg { padding: var(--s8) var(--s6); } }
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } button:active { transform: none; } }
   @media (prefers-reduced-transparency: reduce) { #bar { background: var(--bg); backdrop-filter: none; } }
   @media (forced-colors: active) { #bar, #bar select, #full { border: 1px solid ButtonText; } }
 </style></head>

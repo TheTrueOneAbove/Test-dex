@@ -22,7 +22,7 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   :focus-visible { outline: var(--focus); outline-offset: 2px; }
   #screen { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; outline: 0;
             touch-action: none; user-select: none; cursor: default; }
-  #screen:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  #screen:focus-visible:not(.ptr) { outline: 2px solid var(--accent); outline-offset: -2px; }
 
   /* state overlay: connecting, stopped, error. Quiet: a small mark, a headline, one line, one action */
   .overlay { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--s2); text-align: center;
@@ -313,6 +313,7 @@ function pointer(action, c, e) {
 }
 
 cv.addEventListener("pointerdown", (e) => {
+  cv.classList.add("ptr");   // focused by the mouse: no ring over the picture, even once typing starts
   if (gameMode) { if (!locked()) lockCursor(); return; }
   cv.focus(); cv.setPointerCapture(e.pointerId);
   if (e.pointerType === "mouse" && !desktop && e.button !== 0) {   // mirror: right click = Back, middle = Home
@@ -415,6 +416,7 @@ window.monolithEsc = (down) => {
   escT = setTimeout(() => document.exitPointerLock?.(), 5000);
 };
 addEventListener("blur", () => monolithEsc(false));
+cv.addEventListener("blur", () => cv.classList.remove("ptr"));
 function onKey(e, action) {
   if (!vw) return;
   if (e.code === "Escape") { e.preventDefault(); return monolithEsc(action === 0); }

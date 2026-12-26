@@ -423,6 +423,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     .card, .fields, .devices, .toast, .seg, .primary, .ghost, .text, .danger, select, input[type="text"], input[type="number"] { border: 1px solid ButtonText; }
     .primary:disabled, .ghost:disabled, .text:disabled, .device:disabled { color: GrayText; border-color: GrayText; }
     .navpill, .seg .thumb { display: none; }
+    .tab[aria-selected="true"], .seg button[aria-pressed="true"], .swatch { outline-color: CanvasText; }   /* the accent ring ignores the contrast theme there */
+    .devices .device[aria-pressed="true"] { outline-color: HighlightText; }
     .reveal { background: Canvas; }   /* its see-through dim would leave the page readable behind the text */
     .tab[aria-selected="true"], .seg button[aria-pressed="true"], .devices .device[aria-pressed="true"] {   /* beats .device + .device */
       forced-color-adjust: none; background: Highlight; color: HighlightText; }
@@ -1200,12 +1202,14 @@ async function reveal(info, sub) {
     rv.raf = requestAnimationFrame(revealFrame);
   }
 }
-function closeReveal() {
+function closeReveal(kb) {
   if (!rv?.open) return;
   rv.open = false; rv.p.response = .4; rv.p.target = 0; rv.press.target = 1; $("reveal").classList.remove("on");
   for (const n of $("reveal").parentElement.children) n.inert = false;
-  // back where focus was; that element may have been re-rendered away, or focus was nowhere yet: the current tab
-  (revealFrom?.isConnected && revealFrom !== document.body ? revealFrom : document.querySelector('.tab[aria-selected="true"]')).focus();
+  // back where focus was; if that was nowhere (or it was re-rendered away), a keyboard user gets the current tab
+  if (revealFrom?.isConnected && revealFrom !== document.body) revealFrom.focus();
+  else if (kb) document.querySelector('.tab[aria-selected="true"]').focus();
+  else document.activeElement.blur();
 }
 // feedback on press, commit on release; a drag that spun the phone is not a click
 let downAt = null;
@@ -1214,7 +1218,7 @@ addEventListener("pointerup", () => { if (rv) rv.press.target = 1; });
 $("reveal").addEventListener("click", (e) => { if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 10) closeReveal(); downAt = null; });
 addEventListener("keydown", (e) => {
   if (!rv?.open) return;
-  if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); closeReveal(); }
+  if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); closeReveal(true); }
   else if (e.key === "Tab") e.preventDefault();   // nothing else is reachable: focus stays on the dialog
 });
 

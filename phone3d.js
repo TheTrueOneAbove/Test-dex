@@ -54,9 +54,10 @@ function materials(colors) {
   const mats = {
     frame: new MeshStandardMaterial({ color: frame, metalness: 1, roughness: colors.titanium ? .26 : .14 }),
     // frosted (or gloss) glass with no clearcoat: one soft lobe, so the rim lights lay a broad sheen, and it's cheaper
-    back: new MeshPhysicalMaterial({ color: back, metalness: 0, roughness: colors.matte ? .42 : .22, ior: 1.9, specularIntensity: 1 }),
+    back: new MeshPhysicalMaterial({ color: back, metalness: 0, roughness: colors.matte ? .3 : .22, ior: 1.9,
+      specularIntensity: Math.min(1, .45 + Math.max(back.r, back.g, back.b)) }),   // less on dark backs: a black back stays black under the sheen
     // the front: an off OLED (deep, glossy) inside a bezel band that's a touch lighter and less glossy
-    screen: new MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: .05, specularIntensity: .9 }),
+    screen: new MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: .05, specularIntensity: .5 }),
     bezel: new MeshPhysicalMaterial({ color: 0x17181c, metalness: 0, roughness: .3, specularIntensity: .7 }),
     blackGlass: new MeshPhysicalMaterial({ color: 0x050506, metalness: 0, roughness: .12, clearcoat: 1, clearcoatRoughness: .04 }),
     black: new MeshStandardMaterial({ color: 0x010101, roughness: .9 }),
@@ -232,12 +233,17 @@ function buildPhone(info, colors) {
 function studio(renderer) {
   const env = new Scene(), lit = (k) => new MeshBasicMaterial({ color: new Color(1, 1, 1).multiplyScalar(k), side: 2 });
   env.add(new Mesh(new BoxGeometry(40, 30, 40), new MeshBasicMaterial({ color: new Color(.018, .019, .021), side: BackSide })));
-  const panel = (w, h, k, x, y, z, ry = 0, rx = 0) => { const p = new Mesh(new PlaneGeometry(w, h), lit(k)); p.position.set(x, y, z); p.rotation.set(rx, ry, 0); env.add(p); };
+  const panel = (w, h, k, x, y, z, ry = 0, rx = 0, map) => { const p = new Mesh(new PlaneGeometry(w, h), lit(k)); p.material.map = map; p.position.set(x, y, z); p.rotation.set(rx, ry, 0); env.add(p); };
+  // strips fade toward the floor, so the flat frame sides fall off along their length instead of going solid white
+  const gc = document.createElement("canvas"); gc.width = 4; gc.height = 256;
+  const gx = gc.getContext("2d"), gg = gx.createLinearGradient(0, 0, 0, 256);
+  gg.addColorStop(0, "#fff"); gg.addColorStop(.45, "#fff"); gg.addColorStop(.8, "#1a1a1a"); gg.addColorStop(1, "#000"); gx.fillStyle = gg; gx.fillRect(0, 0, 4, 256);
+  const fade = new CanvasTexture(gc);
   panel(16, 12, 2.4, 0, 14.5, 2, 0, Math.PI / 2);            // overhead softbox
-  panel(2, 12, 6, -12, 2, 4, Math.PI / 2.4);                 // key strip, front left
-  panel(3, 12, 3.5, 12, 2, -6, -Math.PI / 1.7);                // rim strip, back right
-  panel(2.4, 12, 5, 12, 2, 7, -Math.PI / 2.6);               // fill strip, front right
-  panel(3, 12, 3.5, -12, 2, -8, Math.PI / 1.6);                // rim strip, back left
+  panel(2, 22, 6, -12, 2, 4, Math.PI / 2.4, 0, fade);                // key strip, front left
+  panel(6, 22, 3.5, 10, 2, -11, -Math.PI / 4.3, 0, fade);              // rim strip, back right
+  panel(2.4, 22, 5, 12, 2, 7, -Math.PI / 2.6, 0, fade);              // fill strip, front right
+  panel(3, 22, 3.5, -12, 2, -8, Math.PI / 1.6, 0, fade);              // rim strip, back left
   panel(24, 30, .45, 0, 3, 19.5, Math.PI);                   // dim wall behind the camera (full height: its edge would draw a line across the screen)
   // a narrow tilted softbox low in front: at rest the glass back mirrors it as one soft diagonal sheen
   const card = new Mesh(new PlaneGeometry(2, 24), lit(5));

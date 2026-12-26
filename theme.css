@@ -30,6 +30,8 @@
   /* motion: enter slower than exit, decelerate in, no overshoot outside springs */
   --dur-press: 60ms; --dur-fast: 120ms; --dur-out: 160ms; --dur-in: 220ms; --dur-slow: 320ms;
   --ease-out: cubic-bezier(.16, 1, .3, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease: cubic-bezier(.2, 0, 0, 1);
+  --slide: .5rem;                                    /* how far anything travels as it enters or leaves */
+  --dur-spin: .8s; --dur-pulse: 2s; --dur-shimmer: 1.4s;   /* loops */
 
   font-family: var(--font);
   font-feature-settings: "cv11", "ss01", "ss03";   /* Inter: single-storey a, open digits, round quotes */
@@ -69,4 +71,17 @@ html.streaming[data-theme="glass"], html.streaming [data-theme="glass"] { --glas
 @media (prefers-contrast: more) {
   :root, [data-theme] { --hair: rgba(255, 255, 255, .28); --line: rgba(255, 255, 255, .4); --line-2: rgba(255, 255, 255, .55);
                         --muted: #d4d4d8; --faint: #bcbcc4; }
+}
+
+/* ---- motion shared by every window ---- */
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--slide)); } }
+@keyframes turn { to { transform: rotate(360deg); } }
+/* reduced motion: no animated movement or loops; colour and opacity still fade, in 120 ms. Spinners keep turning: they mean "busy".
+   Retimes the tokens rather than every transition, so JS-driven opacity (the reveal) isn't given a lagging transition. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-in: var(--dur-fast); --dur-out: var(--dur-fast); --dur-slow: var(--dur-fast); --slide: 0px; --dur-pulse: 0s; --dur-shimmer: 0s; }
+  *, *::before, *::after { transition-property: opacity, color, background-color, border-color, outline-color, box-shadow !important;
+                           animation-delay: 0s !important; scroll-behavior: auto !important; }
+  button:active { transform: none !important; }
 }

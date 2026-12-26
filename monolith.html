@@ -347,12 +347,16 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   #ls-path:focus-visible { outline-offset: -2px; }
   .presets .device + .device { background-position: var(--s4) 0; }
   .preset { min-height: 2.75rem; padding-block: .25rem; }
-  .preset::after { content: ""; width: .75rem; margin-left: .25rem; flex: none; }   /* room for the check, so costs stay in one column */
+  .preset::after { content: ""; width: calc(.75rem + 2px); margin-left: .25rem; flex: none; }   /* room for the check, so costs stay in one column */
   .preset .tag { font-size: var(--fs-sm); color: var(--muted); }
   #ls-note, #ls-gpu { white-space: pre-line; }
   #ls-target { appearance: textfield; padding-right: .25rem; }
   #ls-target::-webkit-inner-spin-button, #ls-target::-webkit-outer-spin-button { appearance: none; margin: 0; }
-  #ls-flow { margin-left: auto; accent-color: var(--accent); }
+  #ls-flow { appearance: none; margin-left: auto; height: 1.25rem; background: none; cursor: pointer; }   /* --v (10–100) is set by JS */
+  #ls-flow::-webkit-slider-runnable-track { height: 4px; border-radius: 999px;
+    background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / calc((var(--v, 75) - 10) / 90 * 100%) 100%, var(--line-2); }
+  #ls-flow::-webkit-slider-thumb { appearance: none; width: 1.125rem; height: 1.125rem; margin-top: calc(2px - .5625rem); border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4), 0 0 0 .5px rgba(0, 0, 0, .1); }
   #ls-flow-out { margin-left: 0; min-width: 2.5rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   #ls-restore { margin-left: auto; }
   .icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s2); padding: var(--s5) var(--s3) var(--s4); }
@@ -365,9 +369,9 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .icon-opt[aria-checked="true"] img { outline-color: var(--accent); }
   /* logs: toolbar row and log in one group; lines hang-indent past "HH:MM:SS LEVEL   " (17 columns) */
   .logs { display: grid; overflow: hidden; }
-  .logbar { display: flex; align-items: center; gap: var(--s1); min-height: 2.75rem; padding: .25rem var(--s2) .25rem var(--s4); box-shadow: 0 1px 0 var(--hair); }
+  .logbar { display: flex; align-items: center; gap: var(--s1); min-height: 2.75rem; padding: .25rem var(--s2) .25rem var(--s4); border-bottom: 1px solid var(--hair); }
   .logbar .check { margin: 0 auto 0 0; }
-  .logbox { margin: 0; height: max(16rem, calc(100vh - 15rem)); overflow: auto; padding: var(--s3) var(--s4); background: var(--sunken);
+  .logbox { margin: 0; height: max(16rem, calc(100vh - 19.5rem)); overflow: auto; padding: var(--s3) var(--s4); background: var(--sunken);
             font: var(--fs-xs)/1.65 var(--mono); color: color-mix(in srgb, var(--ink) 85%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .logbox > span { display: block; padding-left: 17ch; text-indent: -17ch; }
   .logbox .t { color: var(--faint); } .logbox .l { color: var(--muted); }
@@ -1082,7 +1086,7 @@ let ls = null, lsPreset = "balanced";
 const lsVals = () => ({ mode: $("ls-mode").value, multiplier: +$("ls-mult").value, target: +$("ls-target").value, flow: +$("ls-flow").value, perf: $("ls-perf").checked, capture: $("ls-cap").value, scaling: $("ls-scale").value });
 function lsFill(p) {
   $("ls-mode").value = p.mode; $("ls-mult").value = p.multiplier; $("ls-target").value = p.target; $("ls-flow").value = p.flow;
-  $("ls-perf").checked = p.perf; $("ls-cap").value = p.capture; $("ls-scale").value = p.scaling || "OFF"; $("ls-flow-out").textContent = p.flow + "%";
+  $("ls-perf").checked = p.perf; $("ls-cap").value = p.capture; $("ls-scale").value = p.scaling || "OFF"; $("ls-flow-out").textContent = p.flow + "%"; $("ls-flow").style.setProperty("--v", p.flow);
 }
 function lsMark() { document.querySelectorAll(".preset").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === lsPreset));
   $("ls-note").textContent = lsPreset ? `${ls.presets[lsPreset].label} · GPU cost: ${ls.presets[lsPreset].cost}. ${ls.presets[lsPreset].note}` : "Custom settings."; }
@@ -1113,7 +1117,7 @@ async function lsPost(body, msg) {
   $("ls-msg").textContent = r.error || r.message; $("ls-msg").className = "hint" + (r.error ? " err" : ""); loadLs();
 }
 const lsBody = (extra) => ({ action: "apply", ...(lsPreset ? { preset: lsPreset } : {}), values: lsVals(), profile: +$("ls-profile").value, ...extra });
-document.addEventListener("input", (e) => { if (e.target.id?.startsWith("ls-") && !["ls-profile", "ls-path"].includes(e.target.id)) { lsPreset = null; $("ls-flow-out").textContent = $("ls-flow").value + "%"; if (ls) lsMark(); } });
+document.addEventListener("input", (e) => { if (e.target.id?.startsWith("ls-") && !["ls-profile", "ls-path"].includes(e.target.id)) { lsPreset = null; $("ls-flow-out").textContent = $("ls-flow").value + "%"; $("ls-flow").style.setProperty("--v", $("ls-flow").value); if (ls) lsMark(); } });
 $("ls-apply").onclick = () => lsPost(lsBody({ launch: true }), "Applying…");
 $("ls-apply-only").onclick = () => lsPost(lsBody(), "Applying…");
 $("ls-launch").onclick = () => lsPost({ action: "launch" }, "Starting…");

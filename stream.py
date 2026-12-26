@@ -391,8 +391,8 @@ class Stream:
     def _why(self):
         log = "\n".join(self.log)
         if "does not match" in log:
-            return f"Version mismatch: this Monolith needs phone-side server {self.version}.\n{log}"
-        return "The phone-side server stopped:\n" + log
+            return f"Monolith's phone files are the wrong version (needs {self.version}). Reinstall Monolith.\n{log}"
+        return "The stream stopped on the phone.\n" + log
 
     # -- video: phone -> viewer --------------------------------------------------------------------------------
     def _read_video(self):

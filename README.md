@@ -4,12 +4,16 @@ Your Android phone's desktop, in its own window on your PC. It replaces Samsung'
 
 - **Desktop:** a separate Android desktop that resizes with the window, like a monitor. Your phone stays usable.
 - **Mirror:** shows the phone's screen and turns the phone's display off to save battery.
-- **Audio:** the phone's sound plays on your PC and is muted on the phone. Android 12 or newer works as is. On
-  Android 11, unlock the phone before you start. Android 10 or older can't share audio, and video still works.
-  Switch it off in the panel, or mute it from the viewer. If sound is off, click once inside the window: browsers
+- **Sound:** the phone's sound plays on your PC and is muted on the phone. Android 12 or newer works as is. On
+  Android 11, unlock the phone before you start. Android 10 or older can't share sound, but video still works.
+  Turn it off on the Desktop page, or mute it in the stream viewer. If sound is off, click once inside the window: browsers
   require a click before they play sound, and the window shows a prompt when it's waiting for one.
-- **Device:** reads your phone's specs once when it connects.
-- **Appearance:** pick an accent color.
+- **Phone:** shows your phone's specs once it connects.
+- **Capture card:** show DeX through an HDMI capture card.
+- **Saved:** each phone's settings load when it connects.
+- **Frame gen:** set up and open Lossless Scaling.
+- **Appearance:** pick a theme, accent color and app icon.
+- **Logs:** what Monolith did and what went wrong.
 
 ## How it works
 
@@ -53,11 +57,13 @@ resolution, frame rate or bitrate for heavy games. Monolith keeps the delay from
 
 1. Download **Monolith-Setup.exe** from the
    [latest release](https://github.com/TheTrueOneAbove/Test-dex/releases/latest) and run it. It installs for your
-   Windows user only (no admin rights), adds Monolith to the Start menu and, if you tick it, the desktop, and can be
-   removed from Settings › Apps. Each time it starts, Monolith checks GitHub for a newer build and shows an
-   **Update** banner: it downloads the new installer, runs it, and closes so the installer can replace it. (Prefer no install? **Monolith-win64.zip** runs
-   from any folder.)
-2. On the phone, turn on **Developer options**, then **USB debugging**, and plug the phone in.
+   Windows user only (no admin rights). It adds Monolith to the Start menu, and to the desktop if you tick the box.
+   Remove it from Settings › Apps.
+   Each time it starts, Monolith checks GitHub for a newer build. When one is out, it shows an **Update now** banner.
+   That downloads the new installer, runs it and closes Monolith so the installer can replace it.
+   Prefer not to install? **Monolith-win64.zip** runs from any folder.
+2. On the phone, open Settings › About phone and tap **Build number** 7 times. Then turn on
+   **Developer options › USB debugging**, plug the phone in and tap **Allow**.
 3. Open Monolith. You don't need Python. `adb` and the phone-side server are included.
 
 Monolith runs in its own windows, drawn by WebView2, the web engine built into Windows 10 and 11; no browser opens.
@@ -88,9 +94,9 @@ Install Python 3 and scrcpy 5.0.1 (`winget install --exact Genymobile.scrcpy`), 
 | Keyboard | Real key presses; other layouts and symbols (é, ü) are typed as text |
 | Ctrl+V | Pastes your PC clipboard text onto the phone |
 | Window edge | Resizing the window resizes the Android desktop (Desktop mode) |
-| Bottom edge | Back, Home, Recents, Notifications, mute, performance stats, full screen |
+| Bottom edge | Back, Home, Recent apps, Notifications, mute, game mouse, gamepad, performance stats, full screen |
 
-**Not yet:** copying from the phone to the PC clipboard. Ctrl+V pastes your PC clipboard onto the phone.
+**Not yet:** copying from the phone to the PC clipboard.
 
 Tests: `python -m unittest test_monolith`. Every push to `main` builds `Monolith-win64.zip` on GitHub Actions
 and publishes it as the latest release.
@@ -107,16 +113,16 @@ and publishes it as the latest release.
 
 ## HDMI capture card (no streaming at all)
 
-Panel → *Capture*. Phone USB-C → HDMI adapter → a USB capture card in the PC: the picture is displayed
+Open the **Capture card** tab. Phone USB-C → HDMI adapter → a USB capture card in the PC: the picture is displayed
 untouched at the card's own frame rate, with nothing encoded on the phone. It needs a phone that outputs video over USB-C
 and a capture card.
 
 - **Resolution:** pick it in the viewer's top bar (4K 30 to 720p 120, whatever the card supports). Set DeX's external
   screen to the same resolution on the phone for the sharpest picture.
 - **Uncompressed video:** the app asks the card (via the bundled ffmpeg) which modes it sends as NV12/YUY2 and lists
-  them with their format; *Auto* picks the biggest uncompressed mode at 50+ fps (else 30+), and the bottom corner shows
+  them, marking MJPEG ones *compressed*; *Auto* picks the biggest uncompressed mode at 50+ fps (else 30+), and the bottom corner shows
   the format in use. A USB 2.0 card can't fit uncompressed 1080p 60 through the cable, so it gets MJPEG there; a USB 3
-  card (blue port) gives uncompressed 1080p 60. The website copy can't ask, and lets the browser choose.
+  card (blue port) gives uncompressed 1080p 60. The web version can't ask, so the browser picks.
 - **Low delay:** each frame is drawn the moment the card delivers it (no video-player queue, only the newest frame kept),
   and mouse motion is sent every 4 ms instead of once per screen refresh.
 - **Keyboard & mouse:** the viewer sends this PC's keyboard and mouse to the phone as a real HID keyboard and mouse, so
@@ -126,7 +132,7 @@ and a capture card.
   Pick **Keyboard only** if the mouse is plugged into the phone's hub, or **Mouse only** if the keyboard is: the other
   device is then never created on the phone, so the one in the hub keeps working. Input is batched and merged on slow
   Wi-Fi (stale mouse motion is combined instead of replayed). It needs adb: a USB cable to the PC, or, with
-  only the hub on the phone, wireless debugging: pair once in the Capture tab (Developer options → Wireless debugging →
+  only the hub on the phone, wireless debugging: pair once in the Capture card tab (Developer options › Wireless debugging ›
   Pair device with pairing code), then connect.
 
 ### On a PC that can't run Monolith (school, work)
@@ -139,19 +145,19 @@ what your school or work allows.
 
 ## Frame generation (your own Lossless Scaling)
 
-The **Frame gen** tab launches the Lossless Scaling you bought (found through Steam, or paste the path to
-`LosslessScaling.exe`) and sets its frame generation from Monolith: pick a preset or edit the settings, then *Apply & launch*.
+The **Frame gen** tab opens the Lossless Scaling you bought (found through Steam, or paste the path to
+`LosslessScaling.exe`) and sets its frame generation from Monolith: pick a preset or edit the settings, then *Apply and open*.
 
 | Preset | Mode | Flow scale | Performance mode | GPU cost |
 | --- | --- | --- | --- | --- |
-| Potato | Fixed 2x | 25% | on | minimal |
-| Performance | Fixed 2x | 50% | on | very light |
-| Balanced | Fixed 2x | 75% | off | light |
-| Quality | Fixed 2x | 100% | off | medium |
-| Jensen Huang | Fixed 4x | 100% | off | extreme |
+| Potato | Fixed 2× | 25% | on | minimal |
+| Performance | Fixed 2× | 50% | on | very light |
+| Balanced | Fixed 2× | 75% | off | light |
+| Quality | Fixed 2× | 100% | off | medium |
+| Jensen Huang | Fixed 4× | 100% | off | extreme |
 
 Lossless Scaling has no API, so Monolith edits its `Settings.xml`: Lossless Scaling must be closed, a backup is made first
-(*Undo last apply* restores it), and only the values it recognises in the chosen profile are changed. If the file doesn't look
+(*Restore previous settings* restores it), and only the values it recognises in the chosen profile are changed. If the file doesn't look
 as expected, nothing is written and the message lists the elements it found. Monolith never bundles or touches `Lossless.dll`. Steam isn't needed: Monolith starts `LosslessScaling.exe` directly, and you can
 paste its path if it's installed somewhere unusual.
 
@@ -162,18 +168,18 @@ It has not been run against a real Lossless Scaling install yet, only against a 
 ## Pixel and other phones without DeX
 
 Desktop mode works on any Android 10+ phone: Monolith makes a second screen on the phone and shows it in a window.
-On phones without DeX (Pixel, OnePlus, Motorola...), the Desktop tab offers **Turn on desktop mode**, which switches on
+On phones without DeX (Pixel, OnePlus, Motorola...), the Desktop tab offers **Turn on desktop mode**, which turns on
 Android's own desktop windowing over USB (the developer settings *force desktop mode*, *freeform windows* and *resizable
 activities*); restart the phone afterwards. No app has to be installed. It's most complete on Pixel 8 and newer with
 Android 16; older Android versions give resizable windows with a simpler home screen.
 
 ## Themes
 
-Appearance → *Theme* switches every Monolith window (panel, stream viewer, capture viewer) at once, live:
+Appearance › *Theme* switches every Monolith window (panel, stream viewer, capture viewer) at once, live:
 
-- **Slate** (default): deep blue-grey surfaces.
+- **Graphite** (default): dark grey.
 - **True black**: pure black, for OLED screens.
-- **Graphite glass**: frosted sidebar and cards over soft light. While a stream is open, and when Windows asks for
+- **Glass**: frosted, see-through panels. While a stream is open, and when Windows asks for
   less transparency, it turns solid so the GPU goes to the stream.
 
 The accent color picker works with all three. Text is Inter, bundled with the app (no internet needed). Motion is
@@ -181,15 +187,15 @@ short and calm, and Windows' *Animation effects* off (reduced motion) removes it
 
 ## App icon and desktop shortcut
 
-Appearance → *App icon* has 10 designs: Blue, Midnight, Graphite, Aurora, Mint, Sunset, Crimson, Gold, Glass and DeX.
+Appearance › *App icon* has 10 designs: Blue, Midnight, Graphite, Aurora, Mint, Sunset, Crimson, Gold, Glass and DeX.
 The choice is used inside Monolith, on its windows and on its desktop and Start menu shortcuts. The file
 `Monolith.exe` itself always shows Blue (an exe's icon is fixed when it is built).
 
-The first time `Monolith.exe` runs it adds itself to the desktop and Start menu. Appearance → *Show Monolith on my
-desktop* adds or removes the desktop shortcut.
+The first time `Monolith.exe` runs it adds itself to the desktop and Start menu. Appearance › *Shortcut on the
+Windows desktop* adds or removes the desktop shortcut.
 
 ## Phone model on connect
 
 Plugging in a Galaxy S21 or newer (S21/+/Ultra/FE through S25/+/Ultra/Edge/FE) plays a short 3D reveal of that phone, and the
-Device tab keeps it on show (drag to spin it). Pixel 6 to 10 (including a, Pro and Pro XL) get their own models; any other
-phone gets a "Pear" phone in its own colour.
+Phone tab keeps it on show (drag to turn it). Pixel 6 to 10 (including a, Pro and Pro XL) get their own models; any other
+phone gets a "Pear" phone in its own color.

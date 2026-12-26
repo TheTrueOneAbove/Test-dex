@@ -97,10 +97,10 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   <button data-nav="recents" title="Recent apps" aria-label="Recent apps"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4" y="4" width="12" height="12" rx="2.5"/></svg></button>
   <span class="sep"></span>
   <button data-nav="notif" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5 1.5 5h-13S5 12 5 8zM8.5 16a1.6 1.6 0 0 0 3 0"/></svg></button>
-  <button id="b-mute" title="Mute phone audio" aria-label="Mute phone audio" aria-pressed="false" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8v4h3l4 3.5v-11L6 8z"/><path id="wave" d="M13 7.5a3.5 3.5 0 0 1 0 5M15 5.5a6.5 6.5 0 0 1 0 9"/></svg></button>
-  <button id="b-mouse" title="Game mouse: acts like an Android mouse (captures the cursor)" aria-label="Game mouse" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2.5" width="9" height="15" rx="4.5"/><path d="M10 2.5v5.5"/></svg></button>
-  <button id="b-pad" title="Gamepad is sent to the phone" aria-label="Gamepad" aria-pressed="true" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h8a4 4 0 0 1 4 4.5l-.6 3.4a2 2 0 0 1-3.4.9L12.5 13h-5L6 14.8a2 2 0 0 1-3.4-.9L2 10.5A4 4 0 0 1 6 6z"/><path d="M6.5 8.5v3M5 10h3"/></svg></button>
-  <button id="b-stats" title="Show performance" aria-label="Show performance" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15l4-5 3 3 6-8"/></svg></button>
+  <button id="b-mute" title="Mute phone sound" aria-label="Mute phone sound" aria-pressed="false" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8v4h3l4 3.5v-11L6 8z"/><path id="wave" d="M13 7.5a3.5 3.5 0 0 1 0 5M15 5.5a6.5 6.5 0 0 1 0 9"/></svg></button>
+  <button id="b-mouse" title="Game mouse: locks your cursor to the phone. Hold Esc for 5 seconds to free it." aria-label="Game mouse" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2.5" width="9" height="15" rx="4.5"/><path d="M10 2.5v5.5"/></svg></button>
+  <button id="b-pad" title="Gamepad: send your controller to the phone" aria-label="Gamepad" aria-pressed="true" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h8a4 4 0 0 1 4 4.5l-.6 3.4a2 2 0 0 1-3.4.9L12.5 13h-5L6 14.8a2 2 0 0 1-3.4-.9L2 10.5A4 4 0 0 1 6 6z"/><path d="M6.5 8.5v3M5 10h3"/></svg></button>
+  <button id="b-stats" title="Performance stats" aria-label="Performance stats" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15l4-5 3 3 6-8"/></svg></button>
   <button id="b-full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4"/></svg></button>
 </div>
 
@@ -136,7 +136,7 @@ sock.binaryType = "arraybuffer";
 let vw = 0, vh = 0, ended = false, gotFrame = false;
 const send = (m) => sock.readyState === 1 && sock.send(JSON.stringify(m));
 
-sock.onclose = () => { if (!ended) status("Disconnected", "The stream ended.", { error: true, retry: true }); };
+sock.onclose = () => { if (!ended) status("Stream ended", "The connection to the phone closed. Check that the phone is still connected, then reconnect.", { error: true, retry: true }); };
 sock.onmessage = (ev) => {
   if (typeof ev.data === "string") return control(JSON.parse(ev.data));
   const b = new Uint8Array(ev.data);
@@ -175,7 +175,7 @@ async function openDecoder(codec) {
     output: (f) => { failures = 0; decoded++; draw(f); },  // draw now: waiting for the next refresh adds up to 16 ms
     error: (e) => {
       cfg = ""; needKey = true; send({ t: "sync" }); console.warn("decoder", e.message);
-      if (++failures >= 3) status("Can't decode this video", e.message, { error: true });   // don't loop forever
+      if (++failures >= 3) { reportError(e); status("Can't show the stream", "Start it again. If this keeps happening, try a lower resolution.", { error: true }); }   // don't loop forever
     },
   });
   dec.configure(conf);
@@ -200,7 +200,7 @@ function draw(f) {                         // desynchronized canvas: the picture
   if (!gotFrame) { gotFrame = true; $("status").hidden = true; fitDisplay(); }
 }
 
-if (typeof VideoDecoder === "undefined") status("This browser can't decode video", "Open Monolith in Microsoft Edge or Chrome.", { error: true });
+if (typeof VideoDecoder === "undefined") status("This browser can't play the stream", "Open Monolith in Microsoft Edge or Chrome.", { error: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { needKey = true; send({ t: "sync" }); } });
 
 /* ---------- audio: Opus -> small self-trimming buffer -> speakers ---------- */
@@ -272,7 +272,7 @@ function hear(config, data) {
 }
 $("b-mute").onclick = (e) => {
   const mute = gain.gain.value !== 0; gain.gain.value = mute ? 0 : 1;
-  e.currentTarget.setAttribute("aria-pressed", mute); e.currentTarget.title = mute ? "Unmute phone audio" : "Mute phone audio";
+  e.currentTarget.setAttribute("aria-pressed", mute); e.currentTarget.title = mute ? "Unmute phone sound" : "Mute phone sound";
 };
 
 /* ---------- stats ---------- */
@@ -280,8 +280,8 @@ let last = performance.now();
 function stats(s) {
   const now = performance.now(), dt = (now - last) / 1000; last = now;
   const shown = Math.round(drawn / dt), dec_ = Math.round(decoded / dt); drawn = decoded = 0;
-  $("hud").textContent = `${shown} fps shown · ${dec_} decoded\n${s.mbps} Mbps · ${s.w}×${s.h}\nlatency drift ${s.lag} ms · dropped ${s.dropped}\n`
-    + (audioOn ? `audio ${audioMs} ms buffered` : "audio off" + (audioNote ? ` (${audioNote})` : ""));
+  $("hud").textContent = `${shown} fps shown · ${dec_} decoded\n${s.mbps} Mbps · ${s.w}×${s.h}\ndelay drift ${s.lag} ms · dropped ${s.dropped}\n`
+    + (audioOn ? `sound ${audioMs} ms buffered` : "sound off" + (audioNote ? ` (${audioNote})` : ""));
 }
 $("b-stats").onclick = (e) => {
   const on = $("hud").hidden; $("hud").hidden = !on; e.currentTarget.setAttribute("aria-pressed", on);

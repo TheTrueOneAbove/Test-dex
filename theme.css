@@ -10,7 +10,8 @@
 :root {
   color-scheme: dark;
   --accent: #3b82f6; --on-accent: #fff;
-  --ok: #30d158; --warn: #ffd60a; --bad: #ff453a;
+  --accent-fill: color-mix(in srgb, var(--accent) 84%, #000);   /* every accent surface behind a label or thumb: white text passes 4.5:1 with any picked accent */
+  --ok: #30d158; --warn: #ffd60a; --bad: #ff6961;   /* the lighter system red: red text passes 4.5:1 on raised surfaces */
 
   /* type: caption 12 / label 13 / body 14 / headline 17 / 22 / title 28 */
   --font: "Inter", "Segoe UI Variable Text", system-ui, "Segoe UI", sans-serif;
@@ -39,25 +40,25 @@ body { font: 450 var(--fs-md)/1.5 var(--font); }   /* on body, not :root, so 1re
 /* ---- themes (any element can carry data-theme: the Appearance tiles use that to preview each one) ---- */
 /* "slate" is the id JS and localStorage know; its values are neutral graphite */
 :root, [data-theme="slate"] {
-  --bg: #111317; --side: #0d0f12; --panel: #191c21; --raised: #22262d; --sunken: #0b0c0f;
+  --bg: #111317; --side: #16181c; --panel: #1b1e23; --raised: #272b32; --sunken: #0d0f12;   /* sidebar a touch lighter than content, as in macOS / Windows 11 */
   --line: rgba(255, 255, 255, .10); --line-2: rgba(255, 255, 255, .16);
-  --ink: #f5f5f7; --muted: #a1a1aa; --faint: #8a8a94;
+  --ink: #f5f5f7; --muted: #a1a1aa; --faint: #9898a4;   /* faint passes 4.5:1 on --raised */
   --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 1px 2px rgba(0, 0, 0, .3);   /* a group */
   --glass: none;
 }
 [data-theme="black"] {
-  --bg: #000; --side: #000; --panel: #0e0e10; --raised: #1c1c1f; --sunken: #0e0e10;
+  --bg: #000; --side: #000; --panel: #141416; --raised: #2a2a2e; --sunken: #0a0a0b;   /* groups still visible on OLED black */
   --line: rgba(255, 255, 255, .10); --line-2: rgba(255, 255, 255, .16);
-  --ink: #f5f5f7; --muted: #a1a1aa; --faint: #8a8a94;
-  --shadow: 0 1px 0 rgba(255, 255, 255, .05) inset;
+  --ink: #f5f5f7; --muted: #a1a1aa; --faint: #9898a4;   /* faint passes 4.5:1 on --raised */
+  --shadow: 0 0 0 1px rgba(255, 255, 255, .06) inset;
   --glass: none;
 }
 [data-theme="glass"] {
-  --bg: #0e0f12; --side: rgba(255, 255, 255, .03); --panel: rgba(255, 255, 255, .05); --raised: rgba(255, 255, 255, .09);
+  --bg: #0b0c10; --side: rgba(255, 255, 255, .045); --panel: rgba(255, 255, 255, .065); --raised: rgba(255, 255, 255, .11);   /* brighter, lit-edge panels so the frosting reads */
   --sunken: rgba(0, 0, 0, .3);
   --line: rgba(255, 255, 255, .10); --line-2: rgba(255, 255, 255, .16);
-  --ink: #f5f5f7; --muted: #a8a8b2; --faint: #8f8f9a;
-  --shadow: 0 1px 0 rgba(255, 255, 255, .07) inset, 0 8px 24px -12px rgba(0, 0, 0, .6);
+  --ink: #f5f5f7; --muted: #a8a8b2; --faint: #9c9ca8;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .10) inset, 0 0 0 1px rgba(255, 255, 255, .05) inset, 0 12px 32px -16px rgba(0, 0, 0, .7);
   --glass: blur(22px) saturate(1.35);
 }
 /* glass costs GPU time: a solid version while a stream window is open, or when Windows asks for less transparency */

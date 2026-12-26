@@ -195,9 +195,10 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .specs .row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 2.75rem; padding: .5rem var(--s4); }
   .specs .row + .row { background: linear-gradient(var(--hair), var(--hair)) no-repeat var(--s4) 0 / 100% 1px; }
   .specs dt { flex: none; } .specs dd { margin: 0; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .skeleton { height: 12rem; background: linear-gradient(90deg, var(--panel) 30%, var(--raised) 50%, var(--panel) 70%) 0 0/300% 100%;
-              animation: shimmer 1.4s var(--ease) infinite; }
-  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  .skeleton { height: 12rem; position: relative; overflow: hidden; background: none; }
+  .skeleton::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 300%; background: linear-gradient(90deg, var(--panel) 30%, var(--raised) 50%, var(--panel) 70%);
+                     animation: shimmer 1.4s var(--ease) infinite; }   /* moved with transform, not background-position: no repaint per frame */
+  @keyframes shimmer { from { transform: translateX(-66.667%); } to { transform: none; } }
 
   /* Appearance: each tile carries data-theme, so its thumbnail draws in that theme; selected = accent ring with a clear gap */
   .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s4); }
@@ -246,9 +247,9 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   .toast { position: fixed; left: calc(50% + var(--side-w) / 2); bottom: var(--s6); z-index: 60; display: flex; align-items: center; gap: .55rem; padding: .625rem var(--s4);
            border-radius: var(--r-lg); background: var(--raised); color: var(--ink); font-size: var(--fs-md); font-weight: 500;
            box-shadow: var(--shadow-float); transform: translate(-50%, .75rem); opacity: 0;
-           backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6);
            pointer-events: none; transition: opacity var(--dur-out) var(--ease-in), transform var(--dur-out) var(--ease-in); }
   .toast.on { opacity: 1; transform: translate(-50%, 0); transition: opacity var(--dur-in) var(--ease-out), transform var(--dur-in) var(--ease-out); }
+  [data-theme="glass"] .toast { backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6); }   /* the other themes' toast is opaque: a blur there costs a re-composite and shows nothing */
   .toast svg { width: 1rem; height: 1rem; color: var(--ok); }
   .toast.err svg { display: none; } .toast.err { color: var(--bad); }
   body:has(#update.on) #toast { bottom: calc(var(--s6) + 3.75rem); }   /* both showing: stack, don't overlap */
@@ -272,7 +273,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
   [data-theme="glass"] body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
     background: radial-gradient(45% 50% at 90% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
                 radial-gradient(40% 45% at 0% 100%, rgba(255, 255, 255, .06), transparent 70%); }
-  @media (prefers-reduced-transparency: reduce) { .reveal, .toast { backdrop-filter: none !important; } .reveal { background: var(--bg); } }
+  @media (prefers-reduced-transparency: reduce) { .toast { backdrop-filter: none !important; } }
 
   /* ---- 3D phone ---- */
   /* every size inside a phone is in em, and 1em = 1/132 of the phone's width, so one model scales to any size */
@@ -322,8 +323,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
 
   /* cinematic reveal */
   .reveal { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 1.4rem;
-            background: color-mix(in srgb, var(--bg) 84%, transparent);
-            backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); opacity: 0; pointer-events: none; }
+            background: var(--bg); opacity: 0; pointer-events: none; }   /* opaque, no backdrop blur: in software compositing a live blur re-composited the window on every 3D frame */
   .reveal.on { pointer-events: auto; }
   .reveal .phone { --w: 168px; --h: 356px; --t: 16px; --r: 30px; }
   .reveal .stage { cursor: grab; touch-action: none; } .reveal .stage:active { cursor: grabbing; }
@@ -1050,12 +1050,17 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 // decelerates like a scroll (rate .998), then a rotation spring (damping .8) carries that same velocity into the sway.
 // pose(rx, ry) draws the phone at that rotation (degrees). At rest it shows the back three-quarters, cameras in view.
 const REST = 162;
+// The loop only runs while the stage is on screen and the window is visible, and in reduced motion it stops at rest.
 function spin(host, pose, { drag = true, from = REST, response = .6 } = {}) {
-  let ry = from, vy = 0, rx = 0, dragging = false, idle = true, idleT, raf, prev = performance.now(), hist = [];
-  const t0 = prev, still = reducedMotion(), ctl = new AbortController(), k = .45;   // degrees per pixel dragged
+  let ry = from, vy = 0, rx = 0, dragging = false, idle = true, idleT, raf = 0, prev = 0, t = 0, seen = true, hist = [];
+  const still = reducedMotion(), ctl = new AbortController(), k = .45;   // degrees per pixel dragged
+  const run = () => { if (!raf && seen && !document.hidden) { prev = performance.now(); raf = requestAnimationFrame(tick); } };
+  const halt = () => { cancelAnimationFrame(raf); raf = 0; };
   const tick = (now) => {
+    raf = 0;
     if (!host.isConnected) return;
-    const dt = Math.min((now - prev) / 1000, 1 / 20), t = (now - t0) / 1000; prev = now;
+    const dt = Math.min((now - prev) / 1000, 1 / 20); prev = now; t += dt;   // t from dt: the sway carries on where it paused
+    let rest = false;
     if (!dragging) {
       const sway = still ? REST : Math.sin(t * .6) * 24 + REST, near = sway + 360 * Math.round((ry - sway) / 360);   // nearest turn: never unwind
       if (idle && Math.abs(vy) < 90) {                                   // spring: same velocity, no seam
@@ -1064,27 +1069,30 @@ function spin(host, pose, { drag = true, from = REST, response = .6 } = {}) {
       } else vy *= Math.pow(.998, dt * 1000);                            // momentum after a flick
       ry += vy * dt;
       rx += ((idle && !still ? Math.sin(t * .8) * 4 : 0) - rx) * (1 - Math.exp(-dt * 5));
+      if (still && idle && Math.abs(vy) < .01 && Math.abs(ry - near) < .01 && Math.abs(rx) < .01) { ry = near; rx = 0; rest = true; }
     }
     pose(rx, ry);
-    raf = requestAnimationFrame(tick);
+    if (!rest) raf = requestAnimationFrame(tick);
   };
+  const o = { signal: ctl.signal };
   if (drag) {
-    const o = { signal: ctl.signal };
-    host.addEventListener("pointerdown", (e) => { e.preventDefault(); getSelection()?.removeAllRanges(); dragging = true; idle = false; clearTimeout(idleT); vy = 0; hist = [[e.clientX, e.timeStamp]]; host.setPointerCapture(e.pointerId); }, o);
+    host.addEventListener("pointerdown", (e) => { e.preventDefault(); getSelection()?.removeAllRanges(); dragging = true; idle = false; clearTimeout(idleT); vy = 0; hist = [[e.clientX, e.timeStamp]]; host.setPointerCapture(e.pointerId); run(); }, o);
     host.addEventListener("pointermove", (e) => { if (!dragging) return;
       ry += (e.clientX - hist.at(-1)[0]) * k; hist.push([e.clientX, e.timeStamp]); hist = hist.filter(([, ts]) => e.timeStamp - ts < 100); }, o);
     const up = () => { if (!dragging) return; dragging = false;
       const [x0, t0_] = hist[0], [x1, t1] = hist.at(-1); vy = t1 > t0_ ? (x1 - x0) * k / ((t1 - t0_) / 1000) : 0;   // velocity handoff
-      idleT = setTimeout(() => idle = true, 1500); };
+      idleT = setTimeout(() => { idle = true; run(); }, 1500); };
     host.addEventListener("pointerup", up, o); host.addEventListener("pointercancel", up, o);
   }
-  raf = requestAnimationFrame(tick);
-  return () => { cancelAnimationFrame(raf); clearTimeout(idleT); ctl.abort(); };
+  document.addEventListener("visibilitychange", () => document.hidden ? halt() : run(), o);
+  const io = new IntersectionObserver((es) => { seen = es.at(-1).isIntersecting; seen ? run() : halt(); }); io.observe(host);
+  run();
+  return () => { halt(); clearTimeout(idleT); ctl.abort(); io.disconnect(); };
 }
 
 /* device hero + the cinematic reveal when a phone connects */
 // The real-time 3D phone (phone3d.js) when WebGL works; otherwise, or if the GPU context is lost, the CSS phone.
-const phone3d = import("/phone3d.js").then((m) => m.ready()).catch(() => null);   // resolves to the API or null
+const phone3d = new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 1000); }).then(() => import("/phone3d.js")).then((m) => m.ready()).catch(() => null);   // resolves to the API or null
 function mountPhone(host, info, p3, opts) {
   const v = p3?.mount(host, info, phoneColors(info), opts);
   if (v) return v;
@@ -1105,7 +1113,7 @@ async function showHero(info) {
 }
 // The reveal stays until the user clicks (or presses Esc). Everything is driven by springs from one rAF loop, so a
 // phone plugged in while the reveal is closing simply turns it around from wherever it is. It leaves the way it came:
-// shrinking back down, with the backdrop blur thinning out as it goes.
+// shrinking back down while the overlay fades.
 let revealStop, rv = null;
 async function reveal(info, sub) {
   const box = $("reveal"), stage = $("rstage"), meta = box.querySelector(".meta"), reduce = reducedMotion();
@@ -1124,13 +1132,13 @@ async function reveal(info, sub) {
     const dt = Math.min((now - rv.prev) / 1000, 1 / 20); rv.prev = now;
     rv.m.target = rv.open && now - rv.at > 350 ? 1 : 0;              // name and hint follow the phone in
     const p = rv.p.step(dt), m = rv.m.step(dt), press = rv.press.step(dt), c = Math.max(0, Math.min(1, p));
-    box.style.opacity = Math.min(1, c * 1.6);
-    if (!reduce) {
-      box.style.backdropFilter = box.style.webkitBackdropFilter = `blur(${18 * c}px) saturate(${1 + .2 * c})`;
+    const moving = !(rv.p.settled && rv.m.settled && rv.press.settled);   // at rest: no style writes, so no restyle per frame
+    if (moving) box.style.opacity = Math.min(1, c * 1.6);
+    if (moving && !reduce) {
       stage.style.transform = `translateY(${(1 - p) * 90}px) scale(${(.45 + .55 * p) * 1.12 * press})`;
       meta.style.transform = `translateY(${(1 - m) * 14}px)`;
     }
-    meta.style.opacity = Math.max(0, Math.min(1, m));
+    if (moving) meta.style.opacity = Math.max(0, Math.min(1, m));
     if (!rv.open && rv.p.settled && p < .01) {                        // fully gone
       box.hidden = true; box.classList.remove("on"); revealStop?.(); revealStop = null; rv.raf = 0; return;
     }

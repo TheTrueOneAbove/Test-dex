@@ -356,6 +356,16 @@ class Look(unittest.TestCase):
             with urlopen(base + "/fonts/InterVariable.woff2") as r:
                 self.assertEqual(r.headers["Content-Type"], "font/woff2")
                 self.assertEqual(r.read(4), b"wOF2")
+            probe = monolith.ASSETS / "zz_probe.js"
+            probe.write_text("export const ok = 1;")
+            try:
+                with urlopen(base + "/zz_probe.js") as r:
+                    self.assertTrue(r.headers["Content-Type"].startswith("text/javascript"))
+            finally:
+                probe.unlink()
+            for bad in ("/../monolith.py", "/monolith.py", "/missing.js"):
+                with self.assertRaises(Exception):
+                    urlopen(base + bad)
         finally:
             srv.shutdown()
 

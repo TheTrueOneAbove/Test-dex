@@ -514,7 +514,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
     <!-- HDMI capture card -->
     <section class="page" data-page="capture" hidden>
       <h1>Capture card</h1>
-      <p class="lede">Show DeX through a capture card plugged into this PC. Monolith doesn't compress the picture, so it stays sharp and runs at the card's full frame rate.</p>
+      <p class="lede">Show DeX through a capture card plugged into this PC. Monolith adds no compression, and the picture runs at the card's full frame rate.</p>
 
       <h2>Connect the card</h2>
       <ol class="steps card">
@@ -1276,7 +1276,7 @@ fetch("/api/update").then((r) => r.json()).then((u) => {
   $("update-go").onclick = async (e) => {
     e.target.disabled = true; b.querySelector("span").textContent = "Downloading update…";
     const r = await post("/api/update");
-    b.querySelector("span").textContent = r.error ? `Update failed: ${r.error}` : "Installing. Monolith will close.";
+    b.querySelector("span").textContent = r.error ? "Update failed. The reason is in Logs." : "Installing. Monolith will close.";
     if (r.error) { e.target.disabled = false; e.target.textContent = "Try again"; }
   };
 });

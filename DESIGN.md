@@ -181,7 +181,7 @@ The tokens live in `theme.css`; every `transition` and `animation` uses them, no
 
 Enter is slower than exit; no overshoot. Animate transform, opacity, filter, clip-path and box-shadow; never animate layout. Shared keyframes `fade`, `rise`, `turn` are in `theme.css`. One authored moment per screen: the phone reveal on connect (JS springs, the only thing allowed past ~400ms). The gliders and the 3D phone are JS springs too. Everything else is a quiet 120–320ms transition. A page switch is a fade in place.
 
-Under `prefers-reduced-motion: reduce` (one block at the end of `theme.css`): nothing travels, scales or loops (`--slide: 0px`, transform dropped from transitions, pulse and shimmer stop); colour and opacity still fade, in 120ms; spinners keep turning because they mean "busy". The reveal's springs shorten to a ~100ms fade, the gliders snap, and the 3D phone holds still (no idle float).
+Under `prefers-reduced-motion: reduce` (one block at the end of `theme.css`): no animated movement or loops (`--slide: 0px`, transform dropped from transitions, pulse and shimmer stop); colour and opacity still fade, in 120ms; spinners keep turning because they mean "busy". The reveal's springs shorten to a ~100ms fade, the gliders snap, and the 3D phone holds still (no idle float).
 
 ## Do's and Don'ts
 

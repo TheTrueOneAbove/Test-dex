@@ -77,7 +77,7 @@ html.streaming[data-theme="glass"], html.streaming [data-theme="glass"] { --glas
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(var(--slide)); } }
 @keyframes turn { to { transform: rotate(360deg); } }
-/* reduced motion: nothing travels, scales or loops; colour and opacity still fade, in 120 ms. Spinners keep turning: they mean "busy".
+/* reduced motion: no animated movement or loops; colour and opacity still fade, in 120 ms. Spinners keep turning: they mean "busy".
    Retimes the tokens rather than every transition, so JS-driven opacity (the reveal) isn't given a lagging transition. */
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-in: var(--dur-fast); --dur-out: var(--dur-fast); --dur-slow: var(--dur-fast); --slide: 0px; --dur-pulse: 0s; --dur-shimmer: 0s; }

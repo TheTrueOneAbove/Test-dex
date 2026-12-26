@@ -22,6 +22,7 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   :focus-visible { outline: var(--focus); outline-offset: 2px; }
   #screen { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; outline: 0;
             touch-action: none; user-select: none; cursor: default; }
+  #screen:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
   /* state overlay: connecting, stopped, error. Quiet: a small mark, a headline, one line, one action */
   .overlay { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--s2); text-align: center;
@@ -82,6 +83,11 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   @media (max-width: 640px) { #sound { top: auto; bottom: 4.75rem; } }   /* narrow: clear of the readout, just above the bar */
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
   @media (prefers-reduced-transparency: reduce) { :root, [data-theme] { --chrome: var(--raised); --chrome-blur: none; } }
+  @media (forced-colors: active) {
+    #bar { border: 1px solid CanvasText; }
+    #bar button { border: 1px solid ButtonText; }
+    #bar button[aria-pressed="true"], #bar button.on { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  }
 </style>
 </head>
 <body>

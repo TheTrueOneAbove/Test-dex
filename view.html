@@ -14,8 +14,8 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
   if (e.key === "accent" && e.newValue) document.documentElement.style.setProperty("--accent", e.newValue); });</script>
 <style>
   /* the picture is the hero, always on black (letterbox). Chrome floats over it as dark translucent layers that recede. */
-  :root { --chrome: color-mix(in srgb, var(--panel) 76%, transparent); --chrome-blur: blur(24px) saturate(1.6); }
-  [data-theme="glass"] { --chrome: rgba(24, 25, 29, .6); }   /* glass --panel is near-clear: too faint over a bright picture */
+  :root { --chrome: color-mix(in srgb, var(--panel) 88%, transparent); --chrome-blur: blur(24px) saturate(1.6); }
+  [data-theme="glass"] { --chrome: rgba(24, 25, 29, .88); }   /* glass --panel is near-clear; 88% keeps grey text and blue icons readable over a white picture */
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; background: #000; color: var(--ink); overflow: hidden; }
   button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
@@ -39,7 +39,7 @@ addEventListener("storage", (e) => { if (e.key === "theme") document.documentEle
                     background: color-mix(in srgb, var(--accent) 84%, #000); color: var(--on-accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer;
                     box-shadow: 0 1px 0 rgba(255, 255, 255, .18) inset, 0 1px 2px rgba(0, 0, 0, .3);
                     transition: transform var(--dur-out) var(--ease-out), background-color var(--dur-fast) var(--ease); }
-  .overlay button:hover { background: color-mix(in srgb, var(--accent) 92%, #000); }
+  .overlay button:hover { background: color-mix(in srgb, var(--accent) 76%, #000); }
   .overlay button:active { transform: scale(.97); transition-duration: var(--dur-press); }
   .spin { width: 1.25rem; height: 1.25rem; margin-bottom: var(--s3); border: 1.5px solid rgba(255, 255, 255, .16);
           border-top-color: var(--ink); border-radius: 50%; animation: turn var(--dur-spin) linear infinite; }

@@ -168,7 +168,7 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
                      border: 0; border-radius: var(--r-md); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; white-space: nowrap;
                      transition: transform var(--dur-out) var(--ease-out), background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease); }
   .primary { background: var(--accent-fill); color: var(--on-accent); box-shadow: 0 1px 0 rgba(255, 255, 255, .18) inset, 0 1px 2px rgba(0, 0, 0, .3); }
-  .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 92%, #000); }
+  .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 76%, #000); }
   .ghost { background: var(--raised); color: var(--ink); box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 1px 2px rgba(0, 0, 0, .25); }
   .ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--raised) 85%, #fff); }
   .text { background: none; color: var(--muted); padding: 0 .625rem; }
@@ -535,8 +535,8 @@ if (localStorage.getItem("accent")) document.documentElement.style.setProperty("
       <details id="adv">
         <summary>Advanced</summary>
         <div class="fields"><label>App to open first
-          <input type="text" id="app" placeholder="Package name, e.g. com.sec.android.app.launcher" spellcheck="false" autocomplete="off"></label></div>
-        <p class="seg-note">Use this if the desktop opens empty.</p>
+          <input type="text" id="app" placeholder="com.sec.android.app.launcher" spellcheck="false" autocomplete="off"></label></div>
+        <p class="seg-note">Enter an app's package name. Use this if the desktop opens empty.</p>
       </details>
 
       <div class="card" id="dm" hidden>
@@ -708,7 +708,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 let state = { version: -1, devices: [], specs: {}, sessions: {} }, selected = null, mode = "desktop";
-let wasRunning = false;
+let ran = "";   // the phone that was streaming at the last render
 
 /* ---------- accent color ---------- */
 const ACCENTS = { Blue: "#3b82f6", White: "#f5f5f7", Green: "#30d158", Teal: "#64d2ff",
@@ -849,7 +849,7 @@ function render() {
       ...(running || !ok ? [el("span", { className: "tag chip" + (running ? " live" : " warn"), textContent: running ? "Streaming" : "Tap Allow" })] : []));
     b.style.setProperty("--i", i); shown.add(d.serial);
     b.setAttribute("aria-pressed", d.serial === selected);
-    b.onclick = () => { selected = d.serial; render(); };
+    b.onclick = () => { if (selected !== d.serial) say(""); selected = d.serial; render(); };
     return b;
   }));
 
@@ -869,9 +869,10 @@ function render() {
   for (const x of document.querySelectorAll('.page[data-page="launch"] > :is(.seg, #modenote, .fields, #adv)')) x.inert = !dev;
   $("go").textContent = running ? "Stop stream" : mode === "desktop" ? "Start desktop" : "Start mirroring";
   $("go").classList.toggle("stop", running);
-  if (wasRunning && !running && !s?.error) say("Stream ended.");
+  if (running && ran !== selected) say("Running in its own window. Close that window or press Stop stream to end it.");
+  if (ran && !running && !s?.error && (ran === selected || !selected)) say("Stream ended.");
   if (s?.error) say(s.error, true);
-  wasRunning = running;
+  ran = running ? selected : "";
 
   // 3D phone: reveal once per connection, hero on the Device tab
   if (dev) {
@@ -923,7 +924,9 @@ $("go").onclick = async () => {
     fps: $("fps").value, bitrate: $("bitrate").value, audio: $("audio").checked ? "1" : "0", app: $("app").value };
   const r = await fetch(running ? "/api/stop" : "/api/open", { method: "POST",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
-  say(r.error || (running ? "Stopped." : "Running in its own window. Close that window or press Stop stream to end it."), !!r.error);
+  if (r.error) say(r.error, true);
+  else if (running) say("Stopped.");
+  else if (!state.sessions[selected]?.running) say("Opening in its own window…");   // render() says when it's really running
 };
 
 // wireless debugging: pair once, then connect (the phone shows a different port for each)

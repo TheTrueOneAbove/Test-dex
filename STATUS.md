@@ -1,6 +1,6 @@
 # Monolith status
 
-**Round:** verification + polish, 2026-12-27. Finished; committed locally, **not pushed** (waiting for the owner's say-so).
+**Round:** verification + polish, 2026-12-27. Finished; pushed to `dev` as `8829cf5` on 2026-12-29. `main` unchanged, no release.
 **Test package:** build-41 with the three changed pages swapped in, sent to the owner directly.
 **Live release:** build-41 (`7440444`). The fixes below are not in it.
 
@@ -35,4 +35,4 @@ None.
 - 3D phones are built in code, not from model files.
 
 ## Next step
-Owner tries the test package with a real stream and the capture card. No push without the owner's say-so.
+Owner tries the test package with a real stream and the capture card. Moving `dev` to `main` publishes a release, so only on the owner's say-so.
